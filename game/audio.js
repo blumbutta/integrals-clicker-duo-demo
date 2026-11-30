@@ -217,7 +217,10 @@ window.DuoAudio = (() => {
     if(!(key in prefs))return;
     prefs[key]=Boolean(value);
     try{localStorage.setItem('integrals.duo.'+key,prefs[key]?'on':'off');}catch(_){}
-    if(key==='sound')transport(Boolean(value));
+    if(key==='sound'){
+      if(!value)window.DuoStationVoice?.stopAnnouncement();
+      transport(Boolean(value));
+    }
     else if(!value && navigator.vibrate)navigator.vibrate(0);
   }
   function play(name){

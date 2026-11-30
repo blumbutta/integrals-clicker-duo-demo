@@ -37,6 +37,17 @@
   const number = value => IntegralNumbers.exact(value);
   let requested = false;
   let paused, interval, ready = false;
+  let announcedWelcome = false;
+  training.allowsPressing = () => lesson.phase === "done" ||
+    (["firstTap","firstFunds","earn","testUpgrade"].includes(lesson.phase) &&
+      window.TrainingView?.currentTarget()?.id === "integral-button");
+  training.skip = () => {
+    if (!ready || lesson.phase === "done" || window.ProgressReset?.stale()) return false;
+    leaveTraining();
+    const destination = App.sheet ? el('#close-sheet') : el('#tabs [aria-current="page"]');
+    destination?.focus({preventScroll:true});
+    return true;
+  };
 
   function save() {
     if(window.ProgressReset?.stale())return;
@@ -51,7 +62,9 @@
     });
   }
   function go(phase, changes) {
+    if (lesson.phase === firstStep && announcedWelcome) window.DuoStationVoice?.stopAnnouncement();
     Object.assign(lesson, changes, {phase});
+    window.dispatchEvent(new Event("duotrainingstep"));
     save();
     updateSoon();
   }
@@ -64,6 +77,7 @@
   }
   function leaveTraining() {
     const wasInTraining = lesson.phase !== "done";
+    if (lesson.phase === firstStep && announcedWelcome) window.DuoStationVoice?.stopAnnouncement();
     window.Honors.releaseTrainingRewards();
     if (!Economy.progress(completedKey)) Economy.updateProgress(completedKey, true);
     lesson.phase = "done";
@@ -88,7 +102,7 @@
   function show(id, target, title, text, options = {}) {
     const frozen = options.paused !== false;
     stopTime(frozen);
-    window.TrainingView.show({id, target, title, text, paused: frozen, point: !!lesson.questDone, ...options});
+    window.TrainingView.show({id, target, title, text, paused: frozen, point: !!lesson.questDone, onSkip: training.skip, ...options});
   }
   function explain(id, target, title, text, actionLabel, onAction, options = {}) {
     show(id, target, title, text, {lockTarget: true, actionLabel, onAction, ...options});
@@ -136,14 +150,18 @@
     switch (phase) {
       case "firstTap":
         if (Economy.hud().clicks > 0) return go("score");
-        show("first-tap", tapButton, "Первый интеграл", "Добро пожаловать в лабораторию! Нажми на большой знак ∫.");
+        show("first-tap", tapButton, "Первый интеграл", "Нажми на ∫. На Дуо Макс можно сказать «Алиса, кликай за меня» или «Алиса, пропусти обучение».");
+        if (!announcedWelcome && window.DuoStationVoice?.available() && window.DuoAudio?.enabled("sound")) {
+          announcedWelcome = true;
+          window.DuoStationVoice.announceTraining("Начнём с первого интеграла. Скажи: Алиса, кликай за меня. Чтобы сразу перейти к игре, скажи: Алиса, пропусти обучение.");
+        }
         return;
       case "score":
         explain("score", "#balance", "Счёт пополнился", "Нажатие на большой знак принесло 1 ∫. Сумму за одно касание видно под счётом. Накопи 15 ∫ на первый ресурс.", "Начать копить", () => go("firstFunds"), {point: true});
         return;
       case "firstFunds":
         if (Economy.hud().balance >= 15) return go("bit");
-        show("first-funds", tapButton, "Накопи 15 ∫", "Нажимай на интеграл и следи за счётом.", {paused: false, compact: true, context: meter});
+        show("first-funds", tapButton, "Накопи 15 ∫", "Нажимай на ∫ или скажи на Дуо Макс «Алиса, кликай за меня». Нажатия повторяются каждые полсекунды. Чтобы остановиться, нажми на ∫ сам или скажи «Алиса, хватит кликать».", {paused: false, compact: true, context: meter});
         return;
       case "bit":
         if (Economy.owned("autoclick") > 0) return go("buySize");
@@ -256,7 +274,7 @@
         return;
       case "timer":
         if (!Quests.active()) return go("prepareQuiz");
-        explain("quiz-clock", ".qc-clock", "Минута на вопрос", "Пока ты читаешь, таймер стоит. После старта выбери ответ и подтверди его. Если потребуется, появится подсказка.", "Поехали", () => go("quiz"));
+        explain("quiz-clock", ".qc-clock", "Минута на вопрос", "Пока ты читаешь, таймер стоит. После старта выбери ответ и подтверди его.", "Поехали", () => go("quiz"));
         return;
       case "quiz": {
         const run = Quests.active();

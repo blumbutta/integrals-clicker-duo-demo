@@ -42,7 +42,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const dialog = exitDialog();
     if (dialog) return contains(dialog, target);
     if (target?.closest?.('#exit-game') && contains(exitButton(), target)) return true;
-    if (!spec || spec.lock === false || contains(panel, target)) return true;
+    if (!spec || spec.lock === false || contains(panel, target) || contains(skip, target)) return true;
     if (spec.lockTarget && contains(currentTarget(),target)) return false;
     return allowedNodes().some(node => contains(node, target));
   }
@@ -154,7 +154,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     progress = element('span','tr-progress',head);
     skip = element('button','tr-skip',head);
     skip.type = 'button';
-    skip.textContent = 'Пропустить';
+    skip.textContent = 'Пропустить обучение';
     skip.setAttribute('aria-label','Пропустить обучение');
     const message = element('div','tr-message',panel);
     message.setAttribute('aria-live','polite');
@@ -497,7 +497,15 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     text(copy,message); copy.hidden=!message;
     text(scoreGain,spec.gainLabel); scoreGain.hidden=!spec.gainLabel;
     text(primary,spec.actionLabel); primary.hidden=!spec.onAction || !spec.actionLabel;
-    const skippable=spec.required===false && typeof spec.onSkip==='function';
+    // The full-screen quiz hides the coach panel. Keep the same skip action
+    // in its title bar, leaving the answers and timer unobstructed.
+    const quizHead=panel.hidden && document.querySelector('.qc-screen .sheet-head,.qc-screen .hc-standalone-head,.qc-local-head');
+    const skipParent=quizHead || head;
+    if(skip.parentElement!==skipParent){
+      if(quizHead)quizHead.insertBefore(skip,quizHead.querySelector('button'));
+      else head.append(skip);
+    }
+    const skippable=typeof spec.onSkip==='function';
     skip.hidden=!skippable;
     skip.disabled=!skippable;
     skip.onclick=skippable ? spec.onSkip : null;
@@ -517,6 +525,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   function hide() {
     spec=null;
     if (!root) return;
+    if(skip.parentElement!==head)head.append(skip);
     root.hidden=true;
     document.body.removeAttribute('data-training-instruction');
     treeWatch.disconnect();
