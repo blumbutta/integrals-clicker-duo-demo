@@ -79,13 +79,13 @@
     const wasInTraining = lesson.phase !== "done";
     if (lesson.phase === firstStep && announcedWelcome) window.DuoStationVoice?.stopAnnouncement();
     window.Honors.releaseTrainingRewards();
+    Quests.setTrainingQuiz(false);
+    stopTime(false);
     if (!Economy.progress(completedKey)) Economy.updateProgress(completedKey, true);
     lesson.phase = "done";
     save();
     clearInterval(interval);
     window.TrainingView.hide();
-    Quests.setTrainingQuiz(false);
-    stopTime(false);
     document.body.classList.remove("duo-training-active");
     if (wasInTraining) window.dispatchEvent(new Event("duotrainingcomplete"));
   }
