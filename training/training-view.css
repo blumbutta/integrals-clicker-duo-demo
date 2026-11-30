@@ -13,7 +13,7 @@
   z-index:2147483500;
 }
 #training-coach[hidden], #training-coach [hidden] { display:none!important }
-#training-coach .tr-shade, #training-coach[data-step="completed"] {
+#training-coach[data-step="completed"] {
   -webkit-mask-image:var(--tr-exit-cutout,none);
   mask-image:var(--tr-exit-cutout,none);
 }
@@ -243,4 +243,50 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
   #training-coach[data-step="completed"] .tr-text {max-width:none;margin:.2em 0;line-height:1.24}
   #training-coach[data-step="completed"] .tr-invite {margin-top:.3em;padding-top:.45em;row-gap:.35em}
   #training-coach[data-step="completed"] .tr-actions {margin-top:.35em}
+}
+
+@media (orientation:portrait) {
+  #training-coach[data-step="tutorial-invitation"] .tr-panel {
+    font-size:clamp(18px,4.4vw,54px);
+    width:calc(100% - clamp(24px,7vw,84px));max-width:27em;
+    padding:1.18em .85em;
+  }
+  #training-coach[data-step="tutorial-invitation"] .tr-actions button {
+    min-height:max(44px,2.45em);font-size:1em;
+  }
+  #training-coach[data-step="completed"] .tr-panel {
+    font-size:clamp(16px,3.9vw,46px);
+    width:calc(100% - clamp(20px,6vw,72px));max-width:32em;
+    padding:.85em 1em 1em;text-align:left;justify-items:stretch;
+  }
+  #training-coach[data-step="completed"] .tr-finale-disc {--disc-size:min(4.3em,11vh);margin:0 0 .6em}
+  #training-coach[data-step="completed"] .tr-title {font-size:1.48em}
+  #training-coach[data-step="completed"] .tr-text,
+  #training-coach[data-step="completed"] .tr-invite-copy p {max-width:none;font:400 1em/1.35 var(--system)}
+  #training-coach[data-step="completed"] .tr-invite {
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"ask" "details" "qr";
+    gap:.45em;margin-top:.22em;padding-top:.65em;
+  }
+  #training-coach[data-step="completed"] .tr-invite-copy p:last-child {margin-bottom:0}
+  #training-coach[data-step="completed"] .tr-invite-qr {
+    display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:.8em;text-align:left;
+  }
+  #training-coach[data-step="completed"] .tr-invite-qr img {width:100%}
+  #training-coach[data-step="completed"] .tr-invite-qr figcaption {margin:0;font:400 .92em/1.32 var(--system)}
+  #training-coach[data-step="completed"] .tr-actions {justify-content:flex-start}
+  #training-coach[data-step="completed"] .tr-actions button {font-size:1em}
+  #training-coach:not([data-step="completed"],[data-step="tutorial-invitation"]) .tr-panel {
+    font-size:clamp(18px,4.4vw,54px);
+    width:calc(100% - clamp(24px,7vw,84px));max-width:36em;
+    padding:.64em .82em .72em;
+  }
+  #training-coach:not([data-step="completed"],[data-step="tutorial-invitation"]) .tr-title {
+    margin:0;font-size:1.2em;line-height:1.14;color:#ffe2ab;
+  }
+  #training-coach:not([data-step="completed"],[data-step="tutorial-invitation"]) .tr-text {
+    margin:.32em 0 0;font:400 1em/1.32 var(--system);
+  }
+  #training-coach:not([data-step="completed"],[data-step="tutorial-invitation"]) .tr-primary {
+    min-height:max(44px,2.38em);margin-top:.6em;padding:.4em .9em;font-size:1em;
+  }
 }

@@ -22,9 +22,7 @@
     return null;
   }
   const savedLesson = loadLesson();
-  // The dedicated practice entry has already been chosen by the player.
-  // The ordinary first launch receives its saved invitation from training-gate.
-  const lesson = savedLesson || {phase: firstStep, upgradeTaught: false, questDone: false};
+  const lesson = savedLesson || {phase: "invitation", upgradeTaught: false, questDone: false};
   training.currentStep = () => lesson.phase;
   const el = selector => document.querySelector(selector);
   const tab = name => '#tabs [data-route="' + name + '"]';
@@ -152,7 +150,7 @@
     switch (phase) {
       case "invitation":
         explain("tutorial-invitation", null, "Хотите пройти обучение?", "", "Пройти обучение",
-          () => go(firstStep), {onDecline: () => lesson.phase === "invitation" && training.skip()});
+          () => go(firstStep, {accepted: true}), {onDecline: () => lesson.phase === "invitation" && training.skip()});
         return;
       case "firstTap":
         if (Economy.hud().clicks > 0) return go("score");
@@ -398,13 +396,14 @@
     ready = true;
     // The receipt belongs to this game across all its prestige resets.
     const game = Economy.snapshot();
-    const existingGame = !savedLesson && (game.clicks > 0 || game.totalEarned > 0 || game.totalPurchased > 0 || game.researchCount > 0);
-    if (lesson.phase === "done" || Economy.progress(completedKey) || hasPrestige(game) || existingGame) {
+    const played = game.clicks > 0 || game.totalEarned > 0 || game.totalPurchased > 0 || game.researchCount > 0;
+    if (lesson.phase === "done" || Economy.progress(completedKey) || hasPrestige(game) || (!savedLesson && played)) {
       leaveTraining();
       return;
     }
-    // A refresh immediately after the first tap must resume an unfinished lesson.
-    if (!savedLesson) save();
+    // Older entries could create firstTap just by opening the page.
+    if (lesson.phase === firstStep && !lesson.accepted && !played) lesson.phase = "invitation";
+    if (!savedLesson || lesson.phase === "invitation") save();
     document.body.classList.add("duo-training-active");
     const live = ["earn","firstFunds","passiveWatch","quiz"].includes(lesson.phase);
     stopTime(!live);

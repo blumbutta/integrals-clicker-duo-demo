@@ -68,6 +68,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     event.stopImmediatePropagation();
   }
   function focusables() {
+    if (spec.id==='tutorial-invitation') return [primary, decline];
     const focusSelector = 'button:not(:disabled),a[href],input:not(:disabled),[tabindex]:not([tabindex="-1"]),select:not(:disabled)';
     const targets = allowedNodes().flatMap(node => node.matches(focusSelector) ? [node] : [...node.querySelectorAll(focusSelector)]);
     return [...new Set([...targets, primary, decline, connect, exitButton()])].filter(node => node && !node.hidden && node.getClientRects().length && permitted(node));
@@ -201,6 +202,9 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
       listen(type,guard,{capture:true,passive:false});
     }
     listen('keydown',keyGuard);
+    document.getElementById('exit-dialog')?.addEventListener('close',() => {
+      if (spec && !document.hidden) focus(focusables().find(node => node!==exitButton()));
+    });
     listen('focusin',event => {
       if (spec && !exitDialog() && !permitted(event.target)) focus(focusables()[0]);
     });
@@ -312,6 +316,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const width=card?.width||0,height=card?.height||0;
     const right=bounds.right-pad-width,bottom=bounds.bottom-pad-height;
     const gain=scoreGain.hidden?null:scoreGain.getBoundingClientRect();
+    const portrait=card && matchMedia('(orientation:portrait)').matches;
     let best=null;
     function consider(arrow,x,y,preference) {
       const l=clamp(x,left,right),t=clamp(y,top,bottom);
@@ -343,6 +348,29 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
             const arrow={x,y,backX,backY,rect,length,thickness,angle};
             const preference=Math.abs(ratio-.5)*font+(full-length)*.7;
             if(!card){consider(arrow,0,0,preference);continue;}
+            if(portrait){
+              // Keep each paragraph on the same reading column. Choose the
+              // space above or below the task, preserving its controls.
+              const center=(left+right)/2;
+              const nearTop=tip.top+tip.bottom<bounds.top+bounds.bottom;
+              const above=preference+(nearTop?font:0),below=preference+(nearTop?0:font);
+              const sidePenalty=dx?full*2:0;
+              if(dy>=0){
+                consider(arrow,center,rect.top-gap-height,above+sidePenalty);
+                consider(arrow,center,top,above+sidePenalty);
+              }
+              if(dy<=0){
+                consider(arrow,center,rect.bottom+gap,below+sidePenalty);
+                consider(arrow,center,bottom,below+sidePenalty);
+              }
+              // A map arrow can point inside a building. Start the card past
+              // the entire building, or beyond a quiz prompt below the timer.
+              for(const area of protectedAreas){
+                if(dy>=0 && area.top<rect.top)consider(arrow,center,area.top-gap-height,above+sidePenalty);
+                if(dy<=0 && area.bottom>rect.bottom)consider(arrow,center,area.bottom+gap,below+sidePenalty);
+              }
+              continue;
+            }
             for(const align of [.5,.16,.84]){
               const l=dx===1?backX-gap-width:dx===-1?backX+gap:backX-width*align;
               const t=dy===1?backY-gap-height:dy===-1?backY+gap:backY-height*align;
@@ -433,9 +461,8 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const contextFrame=frameRegion(contextRing,context,context && clippedRect(context,bounds),viewport,bounds,p);
     const regions=[mainFrame,contextFrame].filter(Boolean);
     const exitBounds=exitButton()?.getBoundingClientRect();
-    // Cut out only the exit control when the tutorial dims the laboratory or
-    // paints its finale. The confirmation dialog uses the browser's top layer.
-    const exitCutout=(spec.spotlight || spec.id==='completed') && exitBounds?.width && exitBounds?.height
+    // The opaque finale covers the station; keep its ordinary exit accessible there.
+    const exitCutout=spec.id==='completed' && exitBounds?.width && exitBounds?.height
       ? `radial-gradient(ellipse ${exitBounds.width/2}px ${exitBounds.height/2}px at ${exitBounds.left-viewport.left+exitBounds.width/2}px ${exitBounds.top-viewport.top+exitBounds.height/2}px, transparent 98%, black 100%)`
       : 'none';
     if(root.style.getPropertyValue('--tr-exit-cutout')!==exitCutout) root.style.setProperty('--tr-exit-cutout',exitCutout);
@@ -454,6 +481,11 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     }
     if(panel.hidden){placeCoach(tip,null,bounds,viewport,font,[],[]);return;}
     const protectedAreas=regions.map(frame=>frame.bounds);
+    if(matchMedia('(orientation:portrait)').matches){
+      const reading=spec.id==='first-tap' ? document.querySelector('#home .meter') :
+        spec.id==='quiz-clock' ? document.querySelector('.qc-prompt') : null;
+      if(reading)protectedAreas.push(reading.getBoundingClientRect());
+    }
     if(exitBounds?.width && exitBounds.height) protectedAreas.push(exitBounds);
     if(spec.id==='global-ranking'){
       const balance=document.getElementById('balance');
