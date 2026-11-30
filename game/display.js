@@ -1,4 +1,6 @@
 (() => {
+  // Decode the shop portraits while the title is visible, before the shop can open.
+  document.getElementById('catalog-portraits')?.decode?.().catch(()=>{});
   // The original Android 11 WebView predates Element.replaceChildren.
   if (!Element.prototype.replaceChildren) {
     Object.defineProperty(Element.prototype, 'replaceChildren', {

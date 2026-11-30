@@ -1454,6 +1454,7 @@ window.DuoWorldMap = (() => {
   }
   window.addEventListener("duolaunchcomplete",warmAtlas,{once:true});
   const W=1122,H=1402,hub=[552,520],tau=2*Math.PI;
+  const maxZoom=6.5, districtFill=.66;
   const districts=[{"id":"school","name":"Школа","rect":[119,157,254,230],"door":[281,384],"glow":[71,101,349,331]},{"id":"university","name":"Университет","rect":[462,139,318,216],"door":[585,350],"glow":[416,84,411,316]},{"id":"academy","name":"Академия наук","rect":[806,120,249,289],"door":[895,402],"glow":[746,67,365,389]},{"id":"research","name":"Исследовательский центр","rect":[794,446,269,179],"door":[908,621],"glow":[746,398,362,274]},{"id":"computing","name":"Вычислительный центр","rect":[108,409,230,184],"door":[275,594],"glow":[58,363,326,285]},{"id":"science-city","name":"Наукоград","rect":[129,635,408,251],"door":[349,855],"glow":[79,578,505,369]},{"id":"accelerator","name":"Ускорительный комплекс","rect":[608,948,402,197],"door":[897,1142],"glow":[558,898,501,308]},{"id":"energy","name":"Энергетическая станция","rect":[794,649,246,125],"door":[921,768],"glow":[750,598,339,207]}];
   const installations=[{"id":"collider","resource":"oracle","x":634.0,"y":945.0,"w":294.0,"h":166.0,"cw":324,"ch":183},{"id":"fusion","resource":"architect","x":813.193906754,"y":666.392601047,"w":71.35466094026,"h":47.522919009433004,"cw":79,"ch":53},{"id":"gravity","resource":"nanoforge","x":958.344309141,"y":659.008561838,"w":84.311165163623,"h":73.083054731638,"cw":93,"ch":81}];
 
@@ -1632,7 +1633,8 @@ window.DuoWorldMap = (() => {
     hubDisk.firstChild.src=window.duoArt("art/formula.svg");
     let px=1,w=0,h=0,fit=1,zoom=1,cx=W/2,cy=H/2,scale=1,ox=0,oy=0,focus=null,inset=0;
     let stage=-1,groupKey="",groups=[],bitCount=-1,rings=[],fx=[],closed=false,paused=false;
-    let detailSources=[],physicalDensity=1,landscape=false,parked=false;
+    let detailSources=[],physicalDensity=1,parked=false;
+    let focusTop=0,focusBottom=0;
     const detailImages=new Map(),machineBases=new Map(),machineLayer=root.querySelector(".wm-machines");
     let raf=0,prev=0,elapsed=0,dirty=true,tween=null;
     let cameraPending=false,detailsPending=false,decodingDetails=0,gestureBounds=null,wheelTimer=0;
@@ -1791,29 +1793,17 @@ window.DuoWorldMap = (() => {
         fx.push({spec,strength,sheet,base});
       }
     }
-    function zoomLimit(x,y,manual){
-      if(!landscape)return 6.5;
-      let density=1;
-      for(const part of detailSources){
-        const district=districts[part.stage-1];
-        if(!district)continue;
-        const [left,top,width,height]=district.rect;
-        if(x>=left && x<=left+width && y>=top && y<=top+height){
-          density=Math.max(density,part.density);
-        }
-      }
-      const pixelsPerSource=manual?2:1.45;
-      return clamp(density*pixelsPerSource/(fit*physicalDensity),1,8);
+    function boundedCenter(center,half,extent){
+      return half*2>=extent?extent/2:clamp(center,half,extent-half);
     }
     function geometry() {
       scale=fit*zoom;
-      // A focused edge building can extend past the atlas edge. Centre it in the
-      // unobstructed window. Keep normal pan and pinch inside the atlas bounds.
-      if(focus===null){
-        const halfW=w/scale/2,halfH=h/scale/2;
-        cx=2*halfW>=W?W/2:clamp(cx,halfW,W-halfW);
-        cy=2*halfH>=H?H/2:clamp(cy,halfH,H-halfH);
-      }
+      cx=boundedCenter(cx,w/(2*scale),W);
+      // The district sheet covers the bottom of the portrait map. Keep the
+      // uncovered part inside the atlas, just as a free camera keeps its full view inside.
+      const top=focus===null?0:focusTop,bottom=focus===null?h:focusBottom;
+      const offset=((top+bottom)/2-h/2)/scale;
+      cy=boundedCenter(cy+offset,(bottom-top)/(2*scale),H)-offset;
       ox=w/2-cx*scale;oy=h/2-cy*scale;
       cameraPending=true;dirty=true;
     }
@@ -1830,27 +1820,21 @@ window.DuoWorldMap = (() => {
     const districtPanel=root.closest(".pg-pane")?.querySelector(".pg-overlay");
     function resize() {
       const width=surface.clientWidth,height=surface.clientHeight;
-      const bottom=bottomInset(),wide=matchMedia("(orientation: landscape)").matches;
+      const bottom=bottomInset();
       // The Duo demo uses a 1920 CSS-pixel frame even on Retina displays.
       // A WebView using density-independent pixels needs its actual screen ratio.
       const density=Math.min(window.devicePixelRatio||1,Math.max(1,1920/Math.max(innerWidth,innerHeight)));
-      if(w===width && h===height && physicalDensity===density && landscape===wide){
+      if(w===width && h===height && physicalDensity===density){
         if(focus!==null && bottom!==inset)frameDistrict(focus,bottom,false);
         return;
       }
-      w=width;h=height;physicalDensity=density;landscape=wide;gestureBounds=null;
+      w=width;h=height;physicalDensity=density;gestureBounds=null;pointers.clear();
       if(!w||!h)return;
       const d=Math.min(window.devicePixelRatio||1,2,Math.sqrt(680000/(w*h)));
       px=Math.max(.6,d);canvas.width=Math.round(w*px);canvas.height=Math.round(h*px);
       fit=Math.min(w/W,Math.max(1,h-16)/H);
       if(focus!==null)frameDistrict(focus,bottom,false);
-      else {
-        const limit=zoomLimit(cx,cy,true);
-        zoom=Math.min(zoom,limit);
-        // A turn mid-reset must not restore the previous orientation's zoom on the next frame.
-        if(tween && !landscape)tween.zoom=Math.min(tween.zoom,limit);
-        geometry();
-      }
+      else geometry();
       presentCamera();redraw();
     }
     function frame(ts) {
@@ -1903,8 +1887,9 @@ window.DuoWorldMap = (() => {
       const titleEnd=title?title.getBoundingClientRect().bottom-surface.getBoundingClientRect().top:48;
       const pad=Math.max(10,w*.025),upper=titleEnd+pad,lower=h-inset-pad;
       const [x,y,width,height]=d.rect;
-      const z=clamp(Math.min((w-2*pad)/(width*1.18),Math.max(32,lower-upper)/(height*1.18))/fit,1,zoomLimit(x+width/2,y+height/2,false));
-      const visibleMid=(upper+lower)/2;
+      focusTop=upper;focusBottom=Math.max(upper+1,lower);
+      const z=clamp(districtFill*Math.min((w-2*pad)/width,(focusBottom-focusTop)/height)/fit,1,maxZoom);
+      const visibleMid=(focusTop+focusBottom)/2;
       pose(x+width/2,y+height/2+(h/2-visibleMid)/(z*fit),z,animated?375:0);
     }
     function revealStage(index,quality) {
@@ -2021,9 +2006,7 @@ window.DuoWorldMap = (() => {
     }
     function zoomAt(factor,from,to){
       const bx=(from.x-ox)/scale,by=(from.y-oy)/scale;
-      const limit=zoomLimit(bx,by,true);
-      // Panning out of a high-detail district must not make the camera jump.
-      zoom=clamp(zoom*factor,1,Math.max(zoom,limit));
+      zoom=clamp(zoom*factor,1,maxZoom);
       cx=bx-(to.x-w/2)/(fit*zoom);cy=by-(to.y-h/2)/(fit*zoom);geometry();redraw();
     }
     let moved=false,start=null;
@@ -3227,6 +3210,7 @@ window.DuoResidents = (() => {
   let map=null, mapNativePaused=false, seenObserver=null, seenTimers=new Map(), worldPairs=null, residentsTab="lab";
   const fmt=IntegralNumbers.exact, catalog=IntegralNumbers.catalog, rate=IntegralNumbers.rate;
   const smallGain=new Intl.NumberFormat("ru-RU",{maximumSignificantDigits:2});
+  const portraitSheet=document.getElementById("catalog-portraits").src;
   function art(type, i) { return window.duoArt("art/" + type + "-" + String(i).padStart(2, "0") + ".webp"); }
   function esc(s) { return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
   let resourceEntries=[], prestigeEntry=null, resourceList=null;
@@ -3267,9 +3251,14 @@ window.DuoResidents = (() => {
     if(!text)balance.textContent=amount;
     else if(text.data!==amount)text.data=amount;
   }
-  function resourceImage(s,r,expose=true,lazy=false) {
-    const i=s.resources.findIndex(v=>v.id===r.id);
-    return expose && i>=0 ? '<img class="pg-portrait" alt="" decoding="async"'+(lazy?' loading="lazy"':'')+' src="'+art("resource",i)+'">' : '<span class="pg-unknown" aria-hidden="true">?</span>';
+  function resourceImage(s,r,expose=true,catalogIndex=null) {
+    if(expose && catalogIndex!==null){
+      const columns=4,rows=Math.ceil(s.resources.length/columns);
+      const x=catalogIndex%columns*100/(columns-1),y=Math.floor(catalogIndex/columns)*100/Math.max(rows-1,1);
+      return '<span class="pg-portrait pg-catalog-portrait" aria-hidden="true" style="background-size:'+columns*100+'% '+rows*100+'%;background-position:'+x+'% '+y+'%"></span>';
+    }
+    const i=expose?s.resources.findIndex(v=>v.id===r.id):-1;
+    return i>=0 ? '<img class="pg-portrait" alt="" decoding="async" src="'+art("resource",i)+'">' : '<span class="pg-unknown" aria-hidden="true">?</span>';
   }
   function buyInfo(r,s) {
     const limit=r.maximumCount-r.owned;
@@ -3282,7 +3271,7 @@ window.DuoResidents = (() => {
   }
   function resourcePrice(r,b) {
     if(r.owned===r.maximumCount)return "Лимит достигнут";
-    return (b.nominal===0?"За 1 шт. · ":"")+fmt(b.cost)+" ∫";
+    return fmt(b.cost)+" ∫";
   }
   function resourceQuantityLabel(r,b) {
     if(r.owned>=r.maximumCount || !b.nominal)return "MAX";
@@ -3301,7 +3290,7 @@ window.DuoResidents = (() => {
         '<button type="button" class="pg-buy" '+purchaseAttrs(r,b)+' aria-label="Купить '+esc(name)+'" aria-describedby="resource-facts-'+r.id+' resource-price-'+r.id+'"></button>'+
         '<div class="pg-resource-heading"><strong>'+esc(r.discovered?r.name:"???")+'</strong><button class="pg-info" '+idAttr("resource",r.id)+' aria-label="Описание: '+esc(name)+'"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v5"/><circle cx="10" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg></button></div>'+
         '<div class="pg-resource-body">'+
-        '<span class="pg-art-box">'+resourceImage(s,r,r.discovered,index>=4)+(r.unseen?'<b class="pg-new">!</b>':'')+'</span>'+
+        '<span class="pg-art-box">'+resourceImage(s,r,r.discovered,index)+(r.unseen?'<b class="pg-new">!</b>':'')+'</span>'+
         '<span class="pg-resource-copy"><small>'+esc(description)+'</small></span>'+
         '<span class="pg-resource-facts" id="resource-facts-'+r.id+'"><span>'+fmt(r.owned)+' в работе</span><b>'+resourceQuantityLabel(r,b)+'</b></span>'+
         '<em class="pg-resource-price" id="resource-price-'+r.id+'">'+resourcePrice(r,b)+'</em></div></article>';
@@ -3589,7 +3578,7 @@ window.DuoResidents = (() => {
         (r.discovered?'<div class="pg-detail-facts">'+dw("В работе",fmt(r.owned))+
           dw(r.owned?"Доход одной единицы":"Доход первой единицы после покупки",rate(r.unitProduction)+" ∫/с")+
           dw("Доход всех в работе",rate(r.production)+" ∫/с")+dw("Лимит ресурса",fmt(r.maximumCount))+
-          (r.owned<r.maximumCount?dw(b.nominal?"Цена за "+fmt(b.nominal)+" шт.":"Цена за 1 шт.",fmt(b.cost)+" ∫"):'')+
+          (r.owned<r.maximumCount?dw(b.nominal>1?"Цена за "+fmt(b.nominal)+" шт.":"Цена",fmt(b.cost)+" ∫"):'')+
           '</div>'+pairHint+'<p>В доходе учтены бонус эпохи и изученные улучшения. После 100 экземпляров цена растёт медленнее.</p><h4>Изученные улучшения</h4>'+
           (studied.length?studied.map(i=>'<p>✓ '+esc(i.name)+'</p>').join(""):'<p>Для этого ресурса пока нет изученных улучшений.</p>'):'')+
         '<button class="pg-cta" '+purchaseAttrs(r,b)+'>'+purchaseLabel+'</button>';
@@ -3821,7 +3810,7 @@ window.DuoResidents = (() => {
     root.addEventListener("pointerup",finish,{passive:true});
     root.addEventListener("click",event=>{
       const button=event.target.closest(".pg-buy");
-      const last=button && recentTouches.get(button);
+      const last=recentTouches.get(button);
       if(event.detail>0 && last!==undefined && performance.now()-last<1000)return;
       handle(event);
     });
@@ -3939,6 +3928,7 @@ window.DuoResidents = (() => {
       list.scrollTop=0;
     }
     if(name==="resources"){
+      pane.style.setProperty("--pg-portrait-sheet",'url("'+portraitSheet+'")');
       if(resourceList){
         list.replaceWith(resourceList);
         list=resourceList;
@@ -6430,8 +6420,10 @@ function paint(canvas,look,t,disk,rainActivity=0,fixedSize=false){
   if(!canvas||(!fixedSize&&!canvas.isConnected))return;
   const w=fixedSize?canvas.width:canvas.clientWidth,h=fixedSize?canvas.height:canvas.clientHeight;
   if(!w||!h)return;
-  // Only the background behind these scrollable sheets uses a smaller buffer.
-  const pixels=canvas===surface && scrollingSheets.has(window.App?.sheet)?960*600:1920*1200;
+  // The gallery and sheets leave only part of the background visible. Size
+  // their buffer on navigation, so a gesture never reallocates the canvas.
+  const behindContent=window.App?.activeRoute==='appearance' || scrollingSheets.has(window.App?.sheet);
+  const pixels=canvas===surface && behindContent?960*600:1920*1200;
   const scale=fixedSize?1:Math.min(window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)));
   const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
   const stillKey=!look.fx || motion.matches || canvas===surface && look.fx==='nebula' ? look.id+':'+[w,h,bw,bh].join('x') : '';
@@ -6508,9 +6500,10 @@ function paint(canvas,look,t,disk,rainActivity=0,fixedSize=false){
   c.restore();
 }
 let surface,diskSurface,preview,previewLook,previewDisk=false,timer=0,ready=false;
-const scrollingSheets=new Set(['honors','profile','settings']);
+const scrollingSheets=new Set(['honors','profile','settings','leaderboard']);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let backdrop,skin,nativePaused=false;
+let lastPaint=-Infinity;
 const visible = c => !!(c && c.isConnected && c.clientWidth && c.clientHeight);
 let previewObserver,previewOnScreen=true;
 function watchPreview(c){
@@ -6533,15 +6526,19 @@ function scheduleDraw(){
 function draw(){
   if(timer){cancelAnimationFrame(timer);timer=0;}
   const station=document.getElementById('station');
-  const t=motion.matches?0:performance.now()/1000;
+  const now=performance.now(),t=motion.matches?0:now/1000;
   const overlay=document.getElementById('dialog-layer');
   const unobstructed=!overlay||overlay.hidden;
   const showPage=unobstructed||station.classList.contains('themed-sheet');
   const showScene=unobstructed&&!document.getElementById('home')?.hidden;
   const pageLook=backdrop?.fx ? backdrop : null;
-  const stopped=document.hidden||nativePaused||window.WorldRebirth?.covering||(window.App?.scrolling && !scrollingSheets.has(window.App.sheet));
+  const stopped=document.hidden||nativePaused||window.WorldRebirth?.covering;
   window.ClickFX?.pageEquations(station,showPage&&!showScene&&!pageLook&&!motion.matches,stopped);
   if(stopped)return;
+  if(window.App?.scrolling && !motion.matches && now-lastPaint<32){
+    scheduleDraw();return;
+  }
+  lastPaint=now;
   if(surface && surface.hidden===Boolean(pageLook))surface.hidden=!pageLook;
   let animated=false;
   const softLights=Boolean(pageLook && (pageLook.formula||pageLook.fx==='nebula'));
@@ -6581,10 +6578,7 @@ function init(){
   surface=canvas(station,'ap-background');
   glowLayer=document.createElement('div');glowLayer.className='ap-glows';glowLayer.setAttribute('aria-hidden','true');glowLayer.hidden=true;surface.before(glowLayer);
   diskSurface=canvas(btn.querySelector('.integral-face'),'ap-diskart');
-  for(const name of ['resize','duonavigation','duoscrollend'])window.addEventListener(name,scheduleDraw);
-  window.addEventListener('duoscrollstart',()=>{
-    if(!scrollingSheets.has(window.App?.sheet))draw();
-  });
+  for(const name of ['resize','duonavigation'])window.addEventListener(name,scheduleDraw);
   window.addEventListener('duopause',()=>{nativePaused=true;draw();});
   window.addEventListener('duoresume',()=>{nativePaused=false;scheduleDraw();});
   window.addEventListener('duohonors',()=>refreshGallery?.());
@@ -7391,6 +7385,7 @@ return {init,render,unmount,visual,paintDisk,widgetArtwork,back:()=>closeGallery
   let rail=null,content=null;
   const views=new Map();
   function mount(container){
+    container.closest(".sheet")?.classList.add("hc-sheet");
     const wrap=el("section","hc-gallery");
     wrap.dataset.collection="achievements";
     wrap.setAttribute("aria-label","Главы и достижения");
@@ -7524,7 +7519,7 @@ return {init,render,unmount,visual,paintDisk,widgetArtwork,back:()=>closeGallery
     return dismissOverlay();
   }
   window.Honors={open,render,close,back,collect,releaseTrainingRewards,earned(id){if(!unlocked.has(id))collect();return unlocked.has(id);},
-    earnedCount(){collect();return unlocked.size;},unmount(){stopObserving();views.clear();rail=null;content=null;lastContainer=null;selectedHonor=null;focusAfter=null;chapterScroll=0;dismissOverlay();},
+    earnedCount(){collect();return unlocked.size;},unmount(){lastContainer?.closest(".sheet")?.classList.remove("hc-sheet");stopObserving();views.clear();rail=null;content=null;lastContainer=null;selectedHonor=null;focusAfter=null;chapterScroll=0;dismissOverlay();},
     refresh(s){
       if(window.App?.scrolling||Date.now()-lastRefresh<1500||!lastContainer?.isConnected)return;
       lastRefresh=Date.now();s=s||game.snapshot();collect(s);
