@@ -7,7 +7,7 @@
   const completedKey = "trainingGuideComplete";
   const firstStep = "firstTap";
   const steps = [
-    firstStep, "score", "firstFunds", "bit", "buySize", "passiveIntro", "passiveWatch",
+    "invitation", firstStep, "score", "firstFunds", "bit", "buySize", "passiveIntro", "passiveWatch",
     "passiveResult", "earn", "upgrade", "testUpgrade", "upgradeResult", "school", "map", "schoolTask",
     "prepareQuiz", "timer", "quiz", "reward", "cooldown", "honors",
     "honorsSeen", "gallery", "applyTheme", "home", "ranking", "complete", "done"
@@ -22,6 +22,8 @@
     return null;
   }
   const savedLesson = loadLesson();
+  // The dedicated practice entry has already been chosen by the player.
+  // The ordinary first launch receives its saved invitation from training-gate.
   const lesson = savedLesson || {phase: firstStep, upgradeTaught: false, questDone: false};
   training.currentStep = () => lesson.phase;
   const el = selector => document.querySelector(selector);
@@ -37,14 +39,14 @@
   const number = value => IntegralNumbers.exact(value);
   let requested = false;
   let paused, interval, ready = false;
-  let announcedWelcome = false;
   training.allowsPressing = () => lesson.phase === "done" ||
     (["firstTap","firstFunds","earn","testUpgrade"].includes(lesson.phase) &&
       window.TrainingView?.currentTarget()?.id === "integral-button");
   training.skip = () => {
     if (!ready || lesson.phase === "done" || window.ProgressReset?.stale()) return false;
+    const atInvitation = lesson.phase === "invitation";
     leaveTraining();
-    const destination = App.sheet ? el('#close-sheet') : el('#tabs [aria-current="page"]');
+    const destination = atInvitation ? el(tapButton) : App.sheet ? el('#close-sheet') : el('#tabs [aria-current="page"]');
     destination?.focus({preventScroll:true});
     return true;
   };
@@ -62,7 +64,6 @@
     });
   }
   function go(phase, changes) {
-    if (lesson.phase === firstStep && announcedWelcome) window.DuoStationVoice?.stopAnnouncement();
     Object.assign(lesson, changes, {phase});
     window.dispatchEvent(new Event("duotrainingstep"));
     save();
@@ -77,7 +78,6 @@
   }
   function leaveTraining() {
     const wasInTraining = lesson.phase !== "done";
-    if (lesson.phase === firstStep && announcedWelcome) window.DuoStationVoice?.stopAnnouncement();
     window.Honors.releaseTrainingRewards();
     Quests.setTrainingQuiz(false);
     stopTime(false);
@@ -102,7 +102,7 @@
   function show(id, target, title, text, options = {}) {
     const frozen = options.paused !== false;
     stopTime(frozen);
-    window.TrainingView.show({id, target, title, text, paused: frozen, point: !!lesson.questDone, onSkip: training.skip, ...options});
+    window.TrainingView.show({id, target, title, text, paused: frozen, point: !!lesson.questDone, ...options});
   }
   function explain(id, target, title, text, actionLabel, onAction, options = {}) {
     show(id, target, title, text, {lockTarget: true, actionLabel, onAction, ...options});
@@ -118,7 +118,9 @@
     if (el(singlePurchase)?.getAttribute("aria-pressed") === "false") Pages.setResourceQuantity(1);
   }
   function highlightSchool(title, text) {
-    show(lesson.phase + "-building", schoolOnMap, title, text, {point: true});
+    show(lesson.phase + "-building", schoolOnMap, title, text, {
+      point: true, allowed: [".wm-surface", ".pg-map-overview", schoolInList]
+    });
   }
   function earnedUpgrade() {
     if (lesson.upgradeTaught || Economy.hud().balance < 100) return null;
@@ -148,20 +150,20 @@
     if (App.sheet === "daily") App.closeSheet();
     const phase = lesson.phase;
     switch (phase) {
+      case "invitation":
+        explain("tutorial-invitation", null, "Хотите пройти обучение?", "", "Пройти обучение",
+          () => go(firstStep), {onDecline: () => lesson.phase === "invitation" && training.skip()});
+        return;
       case "firstTap":
         if (Economy.hud().clicks > 0) return go("score");
-        show("first-tap", tapButton, "Первый интеграл", "Нажми на ∫. На Дуо Макс можно сказать «Алиса, кликай за меня» или «Алиса, пропусти обучение».");
-        if (!announcedWelcome && window.DuoStationVoice?.available() && window.DuoAudio?.enabled("sound")) {
-          announcedWelcome = true;
-          window.DuoStationVoice.announceTraining("Начнём с первого интеграла. Скажи: Алиса, кликай за меня. Чтобы сразу перейти к игре, скажи: Алиса, пропусти обучение.");
-        }
+        show("first-tap", tapButton, "Первый интеграл", "Нажми на большой знак ∫, чтобы получить первый интеграл.");
         return;
       case "score":
         explain("score", "#balance", "Счёт пополнился", "Нажатие на большой знак принесло 1 ∫. Сумму за одно касание видно под счётом. Накопи 15 ∫ на первый ресурс.", "Начать копить", () => go("firstFunds"), {point: true});
         return;
       case "firstFunds":
         if (Economy.hud().balance >= 15) return go("bit");
-        show("first-funds", tapButton, "Накопи 15 ∫", "Нажимай на ∫ или скажи на Дуо Макс «Алиса, кликай за меня». Нажатия повторяются каждые полсекунды. Чтобы остановиться, нажми на ∫ сам или скажи «Алиса, хватит кликать».", {paused: false, compact: true, context: meter});
+        show("first-funds", tapButton, "Накопи 15 ∫", "Продолжай нажимать на ∫. Когда наберёшь 15 интегралов, сможешь купить первый ресурс.", {paused: false, compact: true, context: meter});
         return;
       case "bit":
         if (Economy.owned("autoclick") > 0) return go("buySize");
@@ -244,17 +246,8 @@
         return;
       case "map":
         if (navigate("world", "В городе появилась школа", "Открой «Мир», чтобы найти своего первого жителя.")) return;
-        if (el(districtTask)) return go("schoolTask", {mapZoomSeen: true});
-        if (!lesson.mapZoomSeen) {
-          show("map-zoom", ".pg-map-overview", "Рассмотри ресурсы на карте",
-            "Разведи два пальца, чтобы приблизить карту. Сведи их, чтобы отдалить. Кнопка со стрелками вернёт общий вид.",
-            {point: true, allowed: [".wm-surface"], actionLabel: "Найти школу", onAction: () => {
-              Pages.showWorldOverview(false);
-              go("map", {mapZoomSeen: true});
-            }});
-          return;
-        }
-        highlightSchool("Найди школу", "Стрелка указывает на школу. Нажми на неё, чтобы посмотреть задание.");
+        if (el(districtTask)) return go("schoolTask");
+        highlightSchool("Найди школу", "Нажми на здание школы, чтобы посмотреть домашнее задание.");
         return;
       case "schoolTask":
         if (App.sheet === "challenges") return go("prepareQuiz");
@@ -357,7 +350,7 @@
         if (!changed && lesson.themeId) return go("gallery", {themeId: null});
         const theme = Honors.catalog("themes").find(item => item.id === current);
         const caption = theme ? "Фон «" + theme.name + "» виден и на других вкладках." : "Этот фон виден и на других вкладках.";
-        explain("theme-reveal", null, changed ? "Во, смотри, ты поменял оформление!" : "Твой фон лаборатории",
+        explain("theme-reveal", null, changed ? "Фон изменён" : "Фон лаборатории",
           caption, "Дальше", () => go("ranking", {themeAcknowledged: true}), {point: true});
         return;
       }

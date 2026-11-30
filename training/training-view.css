@@ -80,21 +80,6 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
   cursor:pointer;
   touch-action:manipulation;
 }
-#training-coach .tr-skip {
-  min-height:max(38px,1.9em);
-  margin-inline-start:auto;
-  padding:.2em .65em;
-  color:#d8e3dd;
-  border:1px solid #94aeb14f;
-  background:#19313b;
-  font-size:.72em;
-}
-.qc-screen .tr-skip {
-  width:auto; flex:0 1 auto; min-height:38px; margin-inline-start:auto;
-  padding:.3em .65em; border:1px solid #94aeb14f; border-radius:.44em;
-  background:#19313b; color:#e6efea; font:600 clamp(13px,2.4vmin,22px)/1.15 var(--system);
-}
-#training-coach[data-step="completed"] .tr-head {grid-area:skip;justify-self:end}
 #training-coach .tr-primary {
   min-height:max(42px,2.28em);
   margin-top:.7em;
@@ -174,6 +159,19 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
   #training-coach .tr-primary {min-height:34px;margin-top:.42em}
 }
 
+#training-coach[data-step="tutorial-invitation"] .tr-panel {
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(23em,calc(100% - 1.5em));padding:1.3em 1em;text-align:center;
+}
+#training-coach[data-step="tutorial-invitation"] .tr-title {margin:0;font-size:1.4em}
+#training-coach[data-step="tutorial-invitation"] .tr-actions {
+  display:flex;flex-wrap:wrap;justify-content:center;gap:.55em;margin-top:1em;
+}
+#training-coach[data-step="tutorial-invitation"] .tr-actions button {
+  min-height:max(44px,2.4em);margin:0;padding:.4em .9em;font-size:.92em;
+}
+#training-coach .tr-decline {color:var(--tr-cream);background:#19353e;border:1px solid #8ca6a6}
+
 /* Leave the real laboratory visible while the player looks at their new theme. */
 #training-coach[data-step="theme-reveal"] .tr-panel {
   left:50%;bottom:max(1em,env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -183,7 +181,7 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
 #training-coach[data-step="theme-reveal"] .tr-title {font-size:1.08em}
 #training-coach[data-step="theme-reveal"] .tr-primary {margin-top:.38em;padding:.3em 1.2em}
 
-/* The final card keeps the school, account choice and both actions in one reading order. */
+/* The final card presents the same integral as the home screen. */
 #training-coach[data-step="completed"] {
   display:grid;place-items:center;
   background:radial-gradient(ellipse at 47% 34%,#234348 0%,#102b37 48%,#091b27 100%);
@@ -191,13 +189,14 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
 #training-coach[data-step="completed"] .tr-panel {
   position:relative;width:min(31em,calc(100% - 2em));max-width:none;
   padding:1.2em 1.45em 1.45em;border:1px solid #b79a63;border-radius:1em;
-  display:grid;grid-template-areas:"skip" "school" "message" "invite" "play";justify-items:center;
+  display:grid;grid-template-areas:"disc" "message" "invite" "play";justify-items:center;
   text-align:center;background:linear-gradient(145deg,#21434a,#112f39 55%,#142c36);
   box-shadow:0 .65em 2.4em #06151d85,inset 0 0 0 .16em #18343c;
 }
-#training-coach[data-step="completed"] .tr-finale-school {
-  grid-area:school;display:block;width:12em;max-width:90%;height:auto;max-height:28vh;
-  object-fit:contain;margin:0 0 .45em;pointer-events:none;
+#training-coach[data-step="completed"] .tr-finale-disc {
+  --disc-size:min(7.5em,19vh);
+  grid-area:disc;width:var(--disc-size);height:var(--disc-size);margin:.3em 0 .85em;
+  align-self:center;justify-self:center;pointer-events:none;
 }
 #training-coach[data-step="completed"] .tr-message {grid-area:message}
 #training-coach[data-step="completed"] .tr-title {margin:.08em 0 .16em;font-size:1.66em;line-height:1.07;color:#f8dfab}
@@ -224,14 +223,24 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
     max-width:min(26em,calc(49% - max(1em,env(safe-area-inset-right))));
   }
   #training-coach[data-step="completed"] .tr-panel {
-    width:min(49em,calc(100% - 2em));grid-template-areas:"skip skip" "school message" "school invite" "school play";
+    width:min(49em,calc(100% - 2em));grid-template-areas:"disc message" "disc invite" "disc play";
     grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr);column-gap:1.3em;justify-items:start;
     text-align:left;padding:1.45em 1.6em;
   }
-  #training-coach[data-step="completed"] .tr-finale-school {width:100%;max-width:none;max-height:45vh;align-self:center;margin:0}
+  #training-coach[data-step="completed"] .tr-finale-disc {--disc-size:min(9.8em,22vw,38vh);margin:0}
 }
 @media (max-width:480px) {
   #training-coach[data-step="completed"] .tr-panel {padding:.85em 1em}
-  #training-coach[data-step="completed"] .tr-finale-school {max-height:16vh;margin:0}
+  #training-coach[data-step="completed"] .tr-finale-disc {--disc-size:min(6em,14vh)}
   #training-coach .tr-invite {grid-template-columns:minmax(0,1fr) 6.3em;column-gap:.75em}
+}
+@media (orientation:landscape) and (min-width:620px) and (max-height:500px) {
+  #training-coach[data-step="completed"] .tr-panel {
+    width:calc(100% - 2em);padding:.65em 1em;column-gap:1em;
+    grid-template-columns:minmax(0,1fr) minmax(0,3.6fr);
+  }
+  #training-coach[data-step="completed"] .tr-title {font-size:1.45em}
+  #training-coach[data-step="completed"] .tr-text {max-width:none;margin:.2em 0;line-height:1.24}
+  #training-coach[data-step="completed"] .tr-invite {margin-top:.3em;padding-top:.45em;row-gap:.35em}
+  #training-coach[data-step="completed"] .tr-actions {margin-top:.35em}
 }

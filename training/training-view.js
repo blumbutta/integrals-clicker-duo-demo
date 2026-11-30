@@ -1,10 +1,11 @@
 /* Only a new or unfinished lesson needs the coach. */
 if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   'use strict';
-  let spec, root, panel, ring, contextRing, shade, shadePath, title, copy, head, progress, skip, primary;
+  let spec, root, panel, ring, contextRing, shade, shadePath, title, copy, head, progress, decline, primary;
   let pointer, focusedAnchor, contextAnchor, resizeWatch, treeWatch, frame, scrolledAnchor;
+  let mapCameraWatch;
   const capturedPointers = new Map();
-  let scoreGain,finaleSchool,invite,inviteQR,connect;
+  let scoreGain,finaleDisc,invite,inviteQR,connect;
   const listen = (type, handler, options=true) => window.addEventListener(type, handler, options);
   const element = (tag, cls, parent) => {
     const node = document.createElement(tag);
@@ -42,7 +43,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const dialog = exitDialog();
     if (dialog) return contains(dialog, target);
     if (target?.closest?.('#exit-game') && contains(exitButton(), target)) return true;
-    if (!spec || spec.lock === false || contains(panel, target) || contains(skip, target)) return true;
+    if (!spec || spec.lock === false || contains(panel, target)) return true;
     if (spec.lockTarget && contains(currentTarget(),target)) return false;
     return allowedNodes().some(node => contains(node, target));
   }
@@ -69,7 +70,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   function focusables() {
     const focusSelector = 'button:not(:disabled),a[href],input:not(:disabled),[tabindex]:not([tabindex="-1"]),select:not(:disabled)';
     const targets = allowedNodes().flatMap(node => node.matches(focusSelector) ? [node] : [...node.querySelectorAll(focusSelector)]);
-    return [...new Set([...targets, primary, connect, skip, exitButton()])].filter(node => node && !node.hidden && node.getClientRects().length && permitted(node));
+    return [...new Set([...targets, primary, decline, connect, exitButton()])].filter(node => node && !node.hidden && node.getClientRects().length && permitted(node));
   }
   function focus(node) {
     if (node) node.focus({preventScroll:true});
@@ -152,16 +153,19 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     panel.setAttribute('aria-label','Обучение');
     head = element('div', 'tr-head', panel);
     progress = element('span','tr-progress',head);
-    skip = element('button','tr-skip',head);
-    skip.type = 'button';
-    skip.textContent = 'Пропустить обучение';
-    skip.setAttribute('aria-label','Пропустить обучение');
     const message = element('div','tr-message',panel);
     message.setAttribute('aria-live','polite');
     message.setAttribute('aria-atomic','true');
-    finaleSchool=element('img','tr-finale-school',panel);
-    finaleSchool.alt='';finaleSchool.draggable=false;finaleSchool.hidden=true;
+    finaleDisc = element('span','tr-finale-disc integral',panel);
+    finaleDisc.hidden = true;
+    finaleDisc.setAttribute('aria-hidden','true');
+    const face = element('span','integral-face',finaleDisc);
+    const formula = element('img','',face);
+    formula.alt = '';
+    formula.draggable = false;
+    formula.src = window.duoArt('art/formula.svg');
     title = element('h2','tr-title',message);
+    title.id = 'tr-step-title';
     copy = element('p','tr-text',message);
     invite = element('section','tr-invite',panel);
     invite.hidden = true;
@@ -182,6 +186,11 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     primary = element('button','tr-primary',actions);
     primary.type = 'button';
     primary.onclick = () => spec?.onAction?.();
+    decline = element('button','tr-decline',actions);
+    decline.hidden = true;
+    decline.type = 'button';
+    decline.textContent = 'Сразу в игру';
+    decline.onclick = () => spec?.onDecline?.();
     connect = element('button','tr-connect',actions);
     connect.hidden = true;
     connect.type = 'button';
@@ -210,6 +219,8 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     treeWatch = new MutationObserver(() => {
       if ((spec?.target && !focusedAnchor?.isConnected) || (spec?.context && !contextAnchor?.isConnected)) schedule();
     });
+    // Panning and zooming transform the map's hit layer without resizing its buttons.
+    mapCameraWatch = new MutationObserver(schedule);
   }
   function schedule() {
     if (spec && !frame) frame = requestAnimationFrame(() => {frame = 0; layout();});
@@ -371,7 +382,10 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const font = parseFloat(getComputedStyle(root).fontSize) || 18;
     const gap = Math.max(10,Math.round(font*.72));
     const anchor = visualTarget(), context=resolve(spec.context);
+    const mapLayer=anchor?.closest('.wm-hits');
     if (focusedAnchor !== anchor) {
+      mapCameraWatch.disconnect();
+      if (mapLayer) mapCameraWatch.observe(mapLayer,{attributes:true,attributeFilter:['style']});
       if (focusedAnchor) resizeWatch?.unobserve(focusedAnchor);
       if (anchor) resizeWatch?.observe(anchor);
       focusedAnchor=anchor;
@@ -382,7 +396,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
       contextAnchor=context;
     }
     let region=anchor && clippedRect(anchor,bounds);
-    if (region && scrolledAnchor !== anchor) {
+    if (region && !mapLayer && scrolledAnchor !== anchor) {
       scrolledAnchor=anchor;
       const clippedCard=spec.highlight && (region.visible.height+2<region.raw.height || region.visible.width+2<region.raw.width);
       if ((clippedCard || region.visible.width < Math.min(46,region.raw.width*.82) ||
@@ -397,7 +411,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
       return r && r.visible.width>=Math.min(24,r.raw.width*.5) &&
         r.visible.height>=Math.min(24,r.raw.height*.5);
     }
-    if(aimRect && !reachable(aimRect)){
+    if(aimRect && !mapLayer && !reachable(aimRect)){
       // A scrolled gallery may have several equally valid choices. Point to
       // one that is still in view. A mandatory single target must be reachable.
       let alternate;
@@ -428,8 +442,13 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     spotlight(viewport,regions);
     const target=mainFrame?.bounds;
     if (target) placeScoreGain(viewport,target,gap);
-    const tip=aimRect?.visible || target;
-    if(spec.id==='completed'||spec.id==='theme-reveal'){
+    let tip=aimRect?.visible || target;
+    if(mapLayer && tip?.width && tip.height){
+      // Aim inside the painted building rather than beside its invisible hit box.
+      const x=(tip.left+tip.right)/2,y=(tip.top+tip.bottom)/2;
+      tip=box(x-.5,y-.5,x+.5,y+.5);
+    }
+    if(spec.id==='tutorial-invitation'||spec.id==='completed'||spec.id==='theme-reveal'){
       pointer.hidden=true;panel.style.removeProperty('left');panel.style.removeProperty('top');
       return;
     }
@@ -468,7 +487,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const id=options.id??options.key;
     // Only the first click and the two introductory resource purchases use a
     // cutout. All subsequent pointers leave the real interface in view.
-    const spotlight=!options.point && ['first-tap','first-funds','buy-bit','buy-schoolchild'].includes(id);
+    const spotlight=!options.point && ['tutorial-invitation','first-tap','first-funds','buy-bit','buy-schoolchild'].includes(id);
     spec={...options,id,spotlight,paused:options.paused??!options.live};
     const changed=!old || old.id!==id;
     if (changed) { scrolledAnchor=null; capturedPointers.clear(); }
@@ -489,34 +508,31 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     text(progress,step && count ? step+' / '+count : '');
     progress.hidden=!progress.textContent;
     const message=spec.text??spec.body;
-    finaleSchool.hidden=id!=='completed';
-    if(!finaleSchool.hidden&&!finaleSchool.hasAttribute('src'))finaleSchool.src=window.duoArt('art/map/hd-school.webp');
+    finaleDisc.hidden = id!=='completed';
     connect.hidden=invite.hidden=!spec.onConnect;
     if(!invite.hidden && !inviteQR.hasAttribute('src')) inviteQR.src=window.duoArt('art/guide/yandex-device-ru.png');
     text(title,spec.title); title.hidden=!spec.title;
     text(copy,message); copy.hidden=!message;
     text(scoreGain,spec.gainLabel); scoreGain.hidden=!spec.gainLabel;
     text(primary,spec.actionLabel); primary.hidden=!spec.onAction || !spec.actionLabel;
-    // The full-screen quiz hides the coach panel. Keep the same skip action
-    // in its title bar, leaving the answers and timer unobstructed.
-    const quizHead=panel.hidden && document.querySelector('.qc-screen .sheet-head,.qc-screen .hc-standalone-head,.qc-local-head');
-    const skipParent=quizHead || head;
-    if(skip.parentElement!==skipParent){
-      if(quizHead)quizHead.insertBefore(skip,quizHead.querySelector('button'));
-      else head.append(skip);
-    }
-    const skippable=typeof spec.onSkip==='function';
-    skip.hidden=!skippable;
-    skip.disabled=!skippable;
-    skip.onclick=skippable ? spec.onSkip : null;
-    head.hidden=progress.hidden && skip.hidden;
+    decline.hidden=!spec.onDecline;
+    head.hidden=progress.hidden;
     if (root.hidden) {
       root.hidden=false;
       const station=document.getElementById('station');
       if (station) treeWatch.observe(station,{subtree:true,childList:true});
     }
     if (changed) {
-      if((id==='theme-reveal'||id==='completed')&&!primary.hidden)focus(primary);
+      if (id==='tutorial-invitation') {
+        panel.setAttribute('role','dialog');
+        panel.setAttribute('aria-labelledby',title.id);
+        focus(primary);
+      } else {
+        panel.removeAttribute('role');
+        panel.removeAttribute('aria-labelledby');
+        if (old?.id==='tutorial-invitation') focus(currentTarget());
+        else if((id==='theme-reveal'||id==='completed')&&!primary.hidden)focus(primary);
+      }
       layout();
       schedule();
     } else if (focusedAnchor!==visualTarget() || contextAnchor!==resolve(spec.context) ||
@@ -525,10 +541,10 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   function hide() {
     spec=null;
     if (!root) return;
-    if(skip.parentElement!==head)head.append(skip);
     root.hidden=true;
     document.body.removeAttribute('data-training-instruction');
     treeWatch.disconnect();
+    mapCameraWatch.disconnect();
     if (focusedAnchor) resizeWatch?.unobserve(focusedAnchor);
     if (contextAnchor) resizeWatch?.unobserve(contextAnchor);
     focusedAnchor=null;

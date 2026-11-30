@@ -100,7 +100,7 @@
   if (window.DuoTraining) return;
   const saveKey = "integrals.duomax.progress.v1";
   const lessonKey = "integrals-clicker-duo-tutorial-v1";
-  const phases = new Set(("firstTap score firstFunds bit buySize passiveIntro passiveWatch passiveResult earn upgrade testUpgrade upgradeResult " +
+  const phases = new Set(("invitation firstTap score firstFunds bit buySize passiveIntro passiveWatch passiveResult earn upgrade testUpgrade upgradeResult " +
     "school map schoolTask prepareQuiz timer quiz reward cooldown team honors honorsSeen gallery applyTheme home ranking complete").split(" "));
   function parse(value) {
     try { return JSON.parse(value); } catch (_) { return null; }
@@ -155,7 +155,7 @@
       [game?.counts, game?.purchases, game?.runPurchases].some(items => Object.values(items || {}).some(positive)) ||
       game?.upgrades?.length > 0 || !!game?.progress?.quests?.active;
     if (played) return;
-    storage.setItem(lessonKey, JSON.stringify({phase:"firstTap", upgradeTaught:false, questDone:false}));
+    storage.setItem(lessonKey, JSON.stringify({phase:"invitation", upgradeTaught:false, questDone:false}));
   }
 
   window.DuoTraining = {};
@@ -164,8 +164,8 @@
 if (!window.DuoTraining) return;
 
   const sheet = document.createElement("link");
-  sheet.rel = "stylesheet"; sheet.href = "../training/training-view.css?v=8dff39be67a9"; document.head.append(sheet);
-  const scripts = ["../training/game.js?v=5ef4de6bf7fc", "../training/training-view.js?v=6dd6540d58dd", "../training/training.js?v=2e1e4c8c1dd6"].map(src => {
+  sheet.rel = "stylesheet"; sheet.href = "../training/training-view.css?v=a8a887d3b75c"; document.head.append(sheet);
+  const scripts = ["../training/game.js?v=5ef4de6bf7fc", "../training/training-view.js?v=7f667ba646b1", "../training/training.js?v=596d04e77e7e"].map(src => {
     const script = document.createElement("script");
     script.defer = true; script.src = src;
     return script;
