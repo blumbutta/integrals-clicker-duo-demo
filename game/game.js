@@ -3922,17 +3922,14 @@ window.DuoResidents = (() => {
       '<div class="pg-overlay" hidden></div></section>';
     pane=container.firstElementChild;list=pane.querySelector(".pg-list");details=pane.querySelector(".pg-overlay");balance=pane.querySelector(".pg-balance");
     if(name==="research" && researchList){
-      // Reuse the catalogue's SVGs and portraits. refresh() compares the groups
-      // with the current snapshot before the player can interact with the page.
-      list.replaceWith(researchList);list=researchList;
-      list.scrollTop=0;
+      // The new scroller already starts at the top. Keep the existing artwork
+      // without forcing layout by resetting scrollTop on a reattached list.
+      list.append(...researchList.children);
     }
     if(name==="resources"){
       pane.style.setProperty("--pg-portrait-sheet",'url("'+portraitSheet+'")');
       if(resourceList){
-        list.replaceWith(resourceList);
-        list=resourceList;
-        list.scrollTop=0;
+        list.append(...resourceList.children);
       }
       bindResourceTouches(pane);
     }
@@ -3965,7 +3962,7 @@ window.ClickFX=(()=>{
   let w=0,h=0,cx=0,cy=0,r=0,u=1,ratio=1,owned=0;
   let requested=true,active=false,layout=0,rainTimer=0;
   let lastBirth=0,nextBirth=0,lane=Math.random();
-  let elapsedRain=0,last=0,energy=0,boostY=0,boostAnimation;
+  let rainLead=0,last=0,energy=0,boostY=0,boostAnimation;
 
   function decor(parent,cls,tag='div'){
     const n=document.createElement(tag);n.className=cls;n.setAttribute('aria-hidden','true');parent.append(n);return n;
@@ -4009,7 +4006,7 @@ window.ClickFX=(()=>{
     if(!sr.width||!sr.height||!br.width)return;
     const dpr=window.devicePixelRatio||1;
     const nextR=br.width/2,nextX=br.left-sr.left+br.width/2,nextY=br.top-sr.top+br.height/2;
-    if(w===sr.width&&h===sr.height&&cx===nextX&&cy===nextY&&nextR===r&&dpr===ratio)return;
+    if(w===sr.width&&h===sr.height&&cx===nextX&&cy===nextY&&nextR===r&&dpr===ratio){seedRain();return;}
     const resized=w && (w!==sr.width||h!==sr.height);
     if(resized){for(const drop of drops)removeDrop(drop);boostY=0;}
     w=sr.width;h=sr.height;cx=nextX;cy=nextY;r=nextR;ratio=dpr;
@@ -4019,6 +4016,7 @@ window.ClickFX=(()=>{
     rays.style.setProperty('--fx-reach',Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy))/256);
     orbits.style.left=cx+'px';orbits.style.top=cy+'px';
     rebuildRings(true);
+    seedRain();
   }
   function relayout(){if(active&&!layout)layout=requestAnimationFrame(measure);}
 
@@ -4029,7 +4027,7 @@ window.ClickFX=(()=>{
     last=now;
     const decay=Math.exp(-dt/1.4);
     const extra=.15*1.4*energy*(1-decay);
-    elapsedRain+=dt+extra;
+    rainLead+=extra;
     boostY+=extra*(h+90*u)/4.7;
     energy*=decay;
   }
@@ -4066,7 +4064,7 @@ window.ClickFX=(()=>{
       if(y>h)removeDrop(drop);
     }
   }
-  function particle(ambient,across,now){
+  function particle(ambient,across,now,phase=0){
     if(!h||drops.size>=45)return;
     const i=Math.floor(Math.random()*outlines.length);
     const size=(ambient?rand(16,22):rand(19,29))*u;
@@ -4080,13 +4078,25 @@ window.ClickFX=(()=>{
     const animation=n.animate([{transform:shift(0),opacity:0},{offset:.05,opacity:alpha},
       {offset:.90,opacity:alpha},{transform:'translate3d('+drift+'px,'+travel+'px,0)',opacity:0}],
       {duration,easing:'linear',fill:'both'});
-    if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime;
-    const drop={node:n,animation,born:now,origin:boostY,start,velocity:travel/duration};
+    const age=duration*phase;
+    if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime-age;
+    else if(age)animation.currentTime=age;
+    const drop={node:n,animation,born:now-age,origin:boostY,start,velocity:travel/duration};
     drops.add(drop);animation.onfinish=()=>removeDrop(drop);
   }
   function now(){
     const sample=document.timeline?.currentTime,wall=performance.now();
     return sample!=null && Math.abs(wall-sample)<40?sample:wall;
+  }
+  function seedRain(){
+    if(reduce.matches||drops.size)return;
+    // Re-enter a populated scene instead of waiting for the first new formula
+    // to travel down from beyond the top edge of the screen.
+    const t=now();
+    for(const phase of [.17,.39,.61,.83]){
+      lane=(lane+.61803398875)%1;
+      particle(true,lane,t,phase);
+    }
   }
   // One clock spaces new drops along the path. Taps move its next deadline
   // forward and accelerate drops already in flight.
@@ -4126,6 +4136,7 @@ window.ClickFX=(()=>{
   }
   function visibility(){
     if(!scene)return;
+    if(active)rainClock(now());
     active=requested&&!document.hidden;
     layer.hidden=!active;
     cancelAnimationFrame(layout);layout=0;
@@ -4181,7 +4192,7 @@ window.ClickFX=(()=>{
     }
   }
   return Object.freeze({init,update,tap,visible,pageEquations,
-    get rainTime(){if(active)rainClock(now());return elapsedRain;},
+    get rainTime(){const t=now();if(active)rainClock(t);return t/1000+rainLead;},
     get rainActivity(){return Math.min(1,energy/14);}
   });
 })();
@@ -6544,10 +6555,10 @@ function draw(){
   const softLights=Boolean(pageLook && (pageLook.formula||pageLook.fx==='nebula'));
   if(glowLayer && glowLayer.hidden===softLights)glowLayer.hidden=!softLights;
   if(showPage && pageLook && visible(surface)){
-    const rain=showScene && !motion.matches && (pageLook.formula || pageLook.fx==='matrix') && window.ClickFX;
+    const rain=!motion.matches && (pageLook.formula || pageLook.fx==='matrix') && window.ClickFX;
     const time=rain ? rain.rainTime : t;
     if(softLights)moveGlows(pageLook,surface.clientWidth,surface.clientHeight,time);
-    paint(surface,pageLook,time,false,rain ? rain.rainActivity : 0);
+    paint(surface,pageLook,time,false,rain && showScene ? rain.rainActivity : 0);
     animated=true;
   }
   if(showScene && skin && visible(diskSurface)){paint(diskSurface,skin,t,true);animated=animated||!!skin.fx;}
@@ -6628,7 +6639,8 @@ function bindGalleryScrollbar(grid,track){
     maximum=Math.max(0,grid.scrollHeight-grid.clientHeight);
     const size=Math.min(height,Math.max(30,height*grid.clientHeight/(grid.scrollHeight||1)));
     travel=height-size;thumb.style.height=size+'px';
-    track.style.visibility=maximum&&height?'visible':'hidden';
+    // Let the gallery inherit the page's visibility when a sheet covers it.
+    track.style.visibility=maximum&&height?'':'hidden';
     position();
   }
   function seek(event){
@@ -6728,7 +6740,7 @@ function render(root,options={}){
   }
   // A definite track and image height avoid circular percentage sizing in older WebViews.
   // ResizeObserver reacts to changes of the viewport, not to the scroller's position.
-  let measuredWidth=0,measuredHeight=0,measuredScale=0;
+  let measuredWidth=0,measuredHeight=0,measuredScale=0,revealInitialChapter=false;
   let galleryColumns=3,rowPitch=0,firstRowTop=0;
   function measureTiles(){
     if(!grid.clientWidth||!window.getComputedStyle)return;
@@ -6757,7 +6769,11 @@ function render(root,options={}){
     grid.style.setProperty('--ap-tile-height',size.tileHeight+'px');
   }
   if(window.ResizeObserver){
-    galleryResize=new ResizeObserver(measureTiles);galleryResize.observe(grid);
+    galleryResize=new ResizeObserver(()=>{
+      measureTiles();
+      if(revealInitialChapter){revealInitialChapter=false;ChapterRails.reveal(chapters);}
+    });
+    galleryResize.observe(grid);
   }
   grid.onclick=event=>{
     const card=event.target.closest?.('button[data-id]');if(!card||!grid.contains(card))return;
@@ -6844,7 +6860,8 @@ function render(root,options={}){
     for(const [id,b] of tabButtons)b.setAttribute('aria-pressed',String(kind===id));
     const firstVisit=!frame.parentNode;
     updateChapters();updateFilters();showGrid();
-    if(!firstVisit||chapter!=='beginning')ChapterRails.reveal(chapters);
+    if(firstVisit && chapter!=='beginning' && galleryResize)revealInitialChapter=true;
+    else if(!firstVisit||chapter!=='beginning')ChapterRails.reveal(chapters);
   }
   function status(item){
     if(item.id===appliedID)return ['check','Выбрано'];
@@ -9313,9 +9330,10 @@ window.Extras = (() => {
   }
   function updateProfileAvatars(){
     if(!panel || (screen!=='profile'&&screen!=='settings'))return;
-    const current=panel.querySelector('[data-current-avatar]');
+    const view=panel.querySelector('.ex-inner:not([hidden])');
+    const current=view?.querySelector('[data-current-avatar]');
     if(current)PlayerAvatar.render(current);
-    panel.querySelectorAll('[data-avatar-option]').forEach(button=>{
+    view?.querySelectorAll('[data-avatar-option]').forEach(button=>{
       button.setAttribute('aria-pressed',String(Number(button.dataset.avatarOption)===PlayerAvatar.index));
     });
   }
@@ -9349,7 +9367,8 @@ window.Extras = (() => {
   }
   function updateProfileAccount(){
     if(!panel || (screen!=='profile'&&screen!=='settings'))return;
-    const text=panel.querySelector('[data-account-status]');
+    const view=panel.querySelector('.ex-inner:not([hidden])');
+    const text=view?.querySelector('[data-account-status]');
     if(!text)return;
     const linked=window.Leaderboard.isConnected(),name=window.Leaderboard.accountName();
     if(sub==='stats'){
@@ -9357,7 +9376,7 @@ window.Extras = (() => {
       text.textContent=linked?(name?'Яндекс ID · '+name:'Яндекс ID подключён'):'';
     }else{
       text.textContent=linked?(name?'Подключён · '+name:'Аккаунт подключён'):'Аккаунт не подключён';
-      const area=panel.querySelector('[data-account-actions]'),privacy=panel.querySelector('[data-ranking-privacy-actions]');
+      const area=view.querySelector('[data-account-actions]'),privacy=view.querySelector('[data-ranking-privacy-actions]');
       if(linked)accountActions(area,false);
       else area.replaceChildren(accountButton('Открыть рейтинг',()=>App.openSheet('leaderboard')));
       privacy.replaceChildren();
@@ -9371,35 +9390,46 @@ window.Extras = (() => {
   }
   window.addEventListener('duorankaccount',updateProfileAccount);
   function profile(){
-    statsFields=null;
-    panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments"><button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button></div><div class="ex-inner"></div></div>';
-    const inner=panel.querySelector('.ex-inner');
-    panel.querySelectorAll('[data-sub]').forEach(b=>{
-      b.setAttribute('aria-pressed',String(b.dataset.sub===sub));
-      b.onclick=()=>{
-        if(sub===b.dataset.sub)return;
-        sub=b.dataset.sub;profile();
-        panel.querySelector('[data-sub="'+sub+'"]').focus({preventScroll:true});
-      };
-    });
-    if(sub==='stats'){
-      inner.innerHTML='<div class="ex-profile-heading"><span data-current-avatar></span><h2>Статистика</h2></div><p data-account-status hidden></p><div class="ex-totals"></div><div class="ex-grid"></div>';
-      updateProfileAvatars();
-      updateProfileAccount();
-      labels.forEach((label,i)=>{
-        const card=document.createElement('div');card.className='ex-stat';
-        card.innerHTML='<span>'+label+'</span><b data-stat="'+i+'"></b>';
-        inner.querySelector(i<3?'.ex-totals':'.ex-grid').append(card);
-      });
-      statsFields=Array.from(inner.querySelectorAll('[data-stat]'),number=>{
-        const digits=document.createTextNode('');
-        number.append(digits);
-        return {number,digits,value:null,wide:false,details:null,exponent:null};
-      });
-      stats(Economy.snapshot());
+    panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments"><button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button></div><div class="ex-inner" data-view="stats" hidden></div><div class="ex-inner" data-view="settings" hidden></div></div>';
+    const buttons=panel.querySelectorAll('[data-sub]');
+    const statView=panel.querySelector('[data-view="stats"]'),settingsView=panel.querySelector('[data-view="settings"]');
+    let fields;
+    function select(next){
+      sub=next;
+      const showStats=sub==='stats';
+      statView.hidden=!showStats;settingsView.hidden=showStats;
+      for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.sub===sub));
+      if(showStats){
+        fields=fields||buildStats(statView);statsFields=fields;
+        stats(Economy.snapshot());
+      }else{
+        statsFields=null;
+        if(!settingsView.firstChild)buildSettings(settingsView);
+        for(const toggle of settingsView.querySelectorAll('[data-preference]'))toggle.checked=DuoAudio.enabled(toggle.dataset.preference);
+      }
+      updateProfileAvatars();updateProfileAccount();
       window.dispatchEvent(new Event('duocounterview'));
-      return;
     }
+    for(const b of buttons)b.onclick=()=>{
+      if(sub===b.dataset.sub)return;
+      select(b.dataset.sub);b.focus({preventScroll:true});
+    };
+    select(sub);
+  }
+  function buildStats(inner){
+    inner.innerHTML='<div class="ex-profile-heading"><span data-current-avatar></span><h2>Статистика</h2></div><p data-account-status hidden></p><div class="ex-totals"></div><div class="ex-grid"></div>';
+    labels.forEach((label,i)=>{
+      const card=document.createElement('div');card.className='ex-stat';
+      card.innerHTML='<span>'+label+'</span><b data-stat="'+i+'"></b>';
+      inner.querySelector(i<3?'.ex-totals':'.ex-grid').append(card);
+    });
+    return Array.from(inner.querySelectorAll('[data-stat]'),number=>{
+      const digits=document.createTextNode('');
+      number.append(digits);
+      return {number,digits,value:null,wide:false,details:null,exponent:null};
+    });
+  }
+  function buildSettings(inner){
     inner.innerHTML='<h2>Настройки</h2><p>Ваш профиль и атмосфера игры</p><details class="ex-card"><summary class="ex-avatar-summary"><span data-current-avatar></span>Значок профиля</summary><div class="ex-avatars"></div></details><div class="ex-card"><strong>Сохранено на устройстве</strong><p>Прогресс хранится на этом устройстве.</p></div><div class="ex-card ex-switches"></div><div class="ex-card"><strong>С благодарностью авторам</strong><p>rmbk / uburuntu — оригинальные интегралы<br>Orteil — Cookie Clicker<br>PT Serif — ParaType<br>Цифры Gelasio — Eben Sorkin</p><details class="font-attribution"><summary>Лицензии шрифтов</summary><pre></pre></details></div>';
     const account=document.createElement('div');
     account.className='ex-card ex-account';
@@ -9412,12 +9442,10 @@ window.Extras = (() => {
       '<p>Участникам видны твоё имя, игровой значок, вселенная, эпоха и заработанные за всё время интегралы. Место определяется сначала номером вселенной, затем номером эпохи и суммой заработанного в целых интегралах. При равенстве выше тот, чей результат сервер получил раньше.</p>' +
       '<p>Когда включено автообновление и есть интернет, игра отправляет текущий результат примерно раз в 10 секунд во время игры и при переходе в следующую эпоху или вселенную. Выход из Яндекс ID отключает только это устройство. После подключения здесь можно отдельно удалить имя и результат из общего рейтинга и завершить вход на всех устройствах. Партия сохранится.</p><div data-ranking-privacy-actions></div>';
     inner.querySelector('.ex-switches').after(privacy);
-    updateProfileAccount();
     window.ProgressReset?.addSettings(inner);
-    window.HomeWidgets?.addSettings(inner);
     if(window.DuoStartup?.minimize){
       const section=document.createElement('div'),button=document.createElement('button');
-      section.className='ex-card ex-widget-picker';
+      section.className='ex-card ex-minimize';
       button.type='button';button.textContent='Свернуть игру';
       button.onclick=()=>window.DuoStartup.minimize();
       section.append(button);inner.querySelector('.ex-switches').after(section);
@@ -9435,18 +9463,22 @@ window.Extras = (() => {
       }
     };
     const picker=inner.querySelector('.ex-avatars');
-    PlayerAvatar.symbols.forEach((symbol,index)=>{
-      const button=document.createElement('button'),disc=document.createElement('span');
-      button.type='button';button.dataset.avatarOption=String(index);
-      button.setAttribute('aria-label',symbol||'Стандартный значок профиля');
-      PlayerAvatar.render(disc,index);button.append(disc);picker.append(button);
-      button.onclick=()=>{PlayerAvatar.choose(index);window.Leaderboard.selectAvatar();};
-    });
-    updateProfileAvatars();
+    const avatarDetails=picker.closest('details');
+    avatarDetails.ontoggle=()=>{
+      if(!avatarDetails.open||picker.firstChild)return;
+      PlayerAvatar.symbols.forEach((symbol,index)=>{
+        const button=document.createElement('button'),disc=document.createElement('span');
+        button.type='button';button.dataset.avatarOption=String(index);
+        button.setAttribute('aria-label',symbol||'Стандартный значок профиля');
+        PlayerAvatar.render(disc,index);button.append(disc);picker.append(button);
+        button.onclick=()=>{PlayerAvatar.choose(index);window.Leaderboard.selectAvatar();};
+      });
+      updateProfileAvatars();
+    };
     [['sound','Музыка и звуки'],['haptics','Отклик на касания']].forEach(([key,name])=>{
       const label=document.createElement('label');label.textContent=name;
       const input=document.createElement('input');
-      input.type='checkbox';input.setAttribute('role','switch');input.checked=DuoAudio.enabled(key);
+      input.type='checkbox';input.dataset.preference=key;input.setAttribute('role','switch');
       input.onchange=()=>DuoAudio.setEnabled(key,input.checked);
       const track=document.createElement('span');track.className='ex-switch-track';track.setAttribute('aria-hidden','true');
       label.append(input,track);inner.querySelector('.ex-switches').append(label);
@@ -9753,7 +9785,6 @@ window.HonorNotices=(()=>{
   const bridge = window.DuoWidgets;
   if (!bridge || typeof bridge.publishBalance !== 'function') return;
   let lastValue, pendingValue, lastSent = -Infinity, timer = 0;
-  let settingsCard = null;
 
   function flushBalance() {
     clearTimeout(timer);
@@ -9764,8 +9795,6 @@ window.HonorNotices=(()=>{
       const amount = IntegralNumbers.exact(pendingValue);
       bridge.publishBalance(amount);
       lastValue = pendingValue;
-      if (settingsCard && !settingsCard.isConnected) settingsCard = null;
-      if (settingsCard) settingsCard.querySelector('.ex-widget-amount').textContent = amount + ' ∫';
     } catch (error) {
       // A disappearing host must never interrupt a successful game save.
       console.warn('Баланс виджета пока недоступен', error);
@@ -9825,47 +9854,7 @@ window.HonorNotices=(()=>{
   window.addEventListener('pagehide', flushCurrent);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushCurrent(); });
 
-  const manualAdd = 'Удерживай домашний экран Станции и коснись области виджетов. Если в списке есть «Баланс интегралов», выбери его и нажми «Сохранить».';
-  function updateSettings() {
-    if (!settingsCard?.isConnected) { settingsCard = null; return; }
-    const button = settingsCard.querySelector('button');
-    button.hidden = !bridge.canPin();
-    const status = settingsCard.querySelector('[role="status"]');
-    if (bridge.isPlaced?.()) status.textContent = 'Android подтвердил закрепление виджета.';
-    else status.textContent = button.hidden ? 'Рабочий стол не принимает запросы из игры. ' + manualAdd : '';
-  }
-  window.addEventListener('duoresume', updateSettings);
-
-  window.HomeWidgets = {
-    balanceSaved,
-    addSettings(inner) {
-      const card = document.createElement('section');
-      card.className = 'ex-card ex-widget-picker';
-      card.innerHTML = '<strong>Виджет «Баланс интегралов»</strong>' +
-        '<div class="ex-widget-preview" role="group" aria-label="Предпросмотр широкого виджета"><img alt=""><b class="ex-widget-amount"></b></div>' +
-        '<button type="button" hidden>Добавить на рабочий стол</button><p role="status"></p>';
-      inner.querySelector('.ex-switches').after(card);
-      settingsCard = card;
-      card.querySelector('.ex-widget-amount').textContent = IntegralNumbers.exact(Economy.hud().balance) + ' ∫';
-      const preview = card.querySelector('.ex-widget-preview'), disk = preview.querySelector('img');
-      disk.src = window.duoArt('art/formula.svg');
-      const key = artKey(Appearance.selection());
-      currentArtwork(key).then(art => {
-        if (!card.isConnected || key !== artKey(Appearance.selection())) return;
-        preview.style.backgroundImage = 'url("' + art.background + '")';
-        disk.src = art.button;
-      }).catch(error => console.warn('Предпросмотр виджета пока недоступен', error));
-      updateSettings();
-      const status = card.querySelector('[role="status"]');
-      card.querySelector('button').onclick = () => {
-        flushCurrent();
-        const requested = bridge.pin('lab');
-        status.textContent = requested ? 'Запрос передан. Подтверди его в окне рабочего стола.' :
-          'Рабочий стол не принял запрос. ' + manualAdd;
-        publishAppearance();
-      };
-    }
-  };
+  window.HomeWidgets = {balanceSaved};
 })();
 
 ;
@@ -10069,6 +10058,53 @@ window.HonorNotices=(()=>{
   }
   document.addEventListener('scroll',noteScroll,{passive:true,capture:true});
   document.addEventListener('touchmove',noteScroll,{passive:true,capture:true});
+  const touchScrollIndicators=Boolean(window.DuoLauncher || navigator.maxTouchPoints>0);
+  function bindSheetScrollIndicator(){
+    const indicator=document.createElement('span');
+    indicator.className='sheet-scroll-indicator';
+    indicator.setAttribute('aria-hidden','true');
+    indicator.hidden=true;
+    layer.append(indicator);
+    let scroller=null,lastTop=0,range=null,trackTop=0,travel=0;
+    function hide(){indicator.classList.remove('moving');range=null;}
+    function reset(){hide();indicator.hidden=true;scroller=null;}
+    function start(event){
+      if(!layer.classList.contains('touch-scroll-sheet'))return;
+      const target=event.target.closest?.('.hc-gallery-scroll,.hc-detail,.hc-eras,#sheet-content');
+      if(target===scroller && event.type==='wheel')return;
+      reset();scroller=target;lastTop=target?.scrollTop||0;
+    }
+    layer.addEventListener('touchstart',start,{capture:true,passive:true});
+    layer.addEventListener('wheel',start,{capture:true,passive:true});
+    layer.addEventListener('scroll',event=>{
+      if(event.target!==scroller)return;
+      const top=scroller.scrollTop;
+      if(top===lastTop)return;
+      lastTop=top;
+      if(range===null){
+        // Measure the rail once per gesture. Moving its thumb needs only scrollTop.
+        const height=scroller.clientHeight,content=scroller.scrollHeight;
+        range=content-height;
+        if(range<=0)return;
+        const track=Math.max(0,height-6);
+        const size=Math.min(track,Math.max(24,track*height/content));
+        trackTop=scroller.getBoundingClientRect().top-layer.getBoundingClientRect().top+3;
+        travel=track-size;
+        indicator.style.height=size+'px';
+      }
+      if(range>0){
+        const fraction=Math.max(0,Math.min(1,top/range));
+        indicator.style.transform='translateY('+Math.round(trackTop+travel*fraction)+'px)';
+        indicator.hidden=false;
+        indicator.classList.add('moving');
+      }
+    },{capture:true,passive:true});
+    layer.addEventListener('click',reset,true);
+    window.addEventListener('duoscrollend',hide);
+    window.addEventListener('duonavigation',reset);
+    window.addEventListener('resize',reset);
+  }
+  if(touchScrollIndicators)bindSheetScrollIndicator();
   function sync(periodic=false){
     if(document.hidden||nativePaused)return;
     displaySnapshot(Economy.tick(),periodic);
@@ -10120,6 +10156,8 @@ window.HonorNotices=(()=>{
     layer.parentElement.classList.toggle('themed-sheet',['leaderboard','honors','profile','settings','help','daily'].includes(name));
     layer.classList.toggle('gd-open',name==='help');
     layer.classList.toggle('lb-open',name==='leaderboard');
+    layer.classList.toggle('touch-scroll-sheet',touchScrollIndicators &&
+      ['profile','settings','honors','leaderboard'].includes(name));
     for(const element of [home,page,header,tabs])element.toggleAttribute('inert',Boolean(name));
     for(const trigger of headerButtons)trigger.setAttribute('aria-expanded',String(trigger.dataset.sheet===name));
   }

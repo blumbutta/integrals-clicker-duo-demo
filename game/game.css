@@ -164,6 +164,18 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .sheet-head h2 { margin:0; font:bold italic 1.75rem/1.14 var(--serif) }
 #close-sheet { color:var(--muted) }
 #sheet-content { flex:1; min-height:0; overflow:auto; padding:0 0 max(1.25rem,env(safe-area-inset-bottom)); }
+/* The Duo WebView can paint an overlay thumb over the middle of a sheet. The
+   sheet and its nested lists still use native overflow scrolling and flinging. */
+#dialog-layer.touch-scroll-sheet #sheet-content,
+#dialog-layer.touch-scroll-sheet #sheet-content * { scrollbar-width:none }
+#dialog-layer.touch-scroll-sheet #sheet-content::-webkit-scrollbar,
+#dialog-layer.touch-scroll-sheet #sheet-content ::-webkit-scrollbar { display:none; width:0; height:0 }
+.sheet-scroll-indicator {
+  position:absolute; top:0; right:3px; right:max(3px,env(safe-area-inset-right));
+  width:clamp(3px,.22rem,5px); z-index:2; border-radius:1rem;
+  pointer-events:none; background:#bbc8c9; opacity:0; transition:opacity .15s;
+}
+.touch-scroll-sheet > .sheet-scroll-indicator.moving { opacity:.78 }
 @media(max-height:440px) {
   .home.compact .meter { gap:.125rem }
   .home.compact .score { height:2.1rem; font-size:2rem }
@@ -1265,15 +1277,10 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .ex-profile-page .ex-avatar-summary {cursor:pointer}
 .ex-data-note summary {cursor:pointer; font:700 max(17px,1.08rem)/1.3 var(--serif)}
 
-.ex-widget-preview { position:relative; width:100%; max-width:21rem; overflow:hidden; margin:.55rem 0 .75rem; border-radius:.6rem; background:#122a35 center/cover no-repeat }
-.ex-widget-preview::before { content:""; display:block; padding-top:37.5% }
-.ex-widget-preview img { position:absolute; left:4%; top:10%; width:30%; height:80%; object-fit:contain }
-.ex-widget-preview .ex-widget-amount { position:absolute; left:37%; right:4%; top:50%; transform:translateY(-50%); overflow:hidden; text-align:center; text-overflow:ellipsis; white-space:nowrap; font:700 1.15em var(--serif); color:#fff2d7; text-shadow:0 1px 3px #14212b }
-.ex-widget-picker button,.ex-account button,.ex-data-note button { min-height:44px; padding:.45em 1em; border:1px solid #d6b77c; border-radius:.55rem; background:#193640; color:#fff1d1; font:700 1em var(--serif) }
+.ex-minimize button,.ex-account button,.ex-data-note button { min-height:44px; padding:.45em 1em; border:1px solid #d6b77c; border-radius:.55rem; background:#193640; color:#fff1d1; font:700 1em var(--serif) }
 .ex-account button,.ex-data-note button { margin:.6rem .55rem 0 0 }
 .ex-data-note button.ex-delete-record { background:#66393d; color:#ffeddf }
 .ex-profile-page [data-account-status] { overflow-wrap:anywhere }
-.ex-widget-picker [role="status"]:empty { display:none }
 
 .ex-notice {
   position:absolute;
