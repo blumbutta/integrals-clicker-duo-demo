@@ -1454,7 +1454,7 @@ window.DuoWorldMap = (() => {
   }
   window.addEventListener("duolaunchcomplete",warmAtlas,{once:true});
   const W=1122,H=1402,hub=[552,520],tau=2*Math.PI;
-  const maxZoom=6.5, districtFill=.66;
+  const maxZoom=6.5;
   const districts=[{"id":"school","name":"Школа","rect":[119,157,254,230],"door":[281,384],"glow":[71,101,349,331]},{"id":"university","name":"Университет","rect":[462,139,318,216],"door":[585,350],"glow":[416,84,411,316]},{"id":"academy","name":"Академия наук","rect":[806,120,249,289],"door":[895,402],"glow":[746,67,365,389]},{"id":"research","name":"Исследовательский центр","rect":[794,446,269,179],"door":[908,621],"glow":[746,398,362,274]},{"id":"computing","name":"Вычислительный центр","rect":[108,409,230,184],"door":[275,594],"glow":[58,363,326,285]},{"id":"science-city","name":"Наукоград","rect":[129,635,408,251],"door":[349,855],"glow":[79,578,505,369]},{"id":"accelerator","name":"Ускорительный комплекс","rect":[608,948,402,197],"door":[897,1142],"glow":[558,898,501,308]},{"id":"energy","name":"Энергетическая станция","rect":[794,649,246,125],"door":[921,768],"glow":[750,598,339,207]}];
   const installations=[{"id":"collider","resource":"oracle","x":634.0,"y":945.0,"w":294.0,"h":166.0,"cw":324,"ch":183},{"id":"fusion","resource":"architect","x":813.193906754,"y":666.392601047,"w":71.35466094026,"h":47.522919009433004,"cw":79,"ch":53},{"id":"gravity","resource":"nanoforge","x":958.344309141,"y":659.008561838,"w":84.311165163623,"h":73.083054731638,"cw":93,"ch":81}];
   
@@ -1633,8 +1633,7 @@ window.DuoWorldMap = (() => {
     hubDisk.firstChild.src=window.duoArt("art/formula.svg");
     let px=1,w=0,h=0,fit=1,zoom=1,cx=W/2,cy=H/2,scale=1,ox=0,oy=0,focus=null,inset=0;
     let stage=-1,groupKey="",groups=[],bitCount=-1,rings=[],fx=[],closed=false,paused=false;
-    let detailSources=[],physicalDensity=1,parked=false;
-    let focusTop=0,focusBottom=0;
+    let detailSources=[],physicalDensity=1,parked=false,focusTitleEnd=0;
     const detailImages=new Map(),machineBases=new Map(),machineLayer=root.querySelector(".wm-machines");
     let raf=0,prev=0,elapsed=0,dirty=true,tween=null;
     let cameraPending=false,detailsPending=false,decodingDetails=0,gestureBounds=null,wheelTimer=0;
@@ -1798,12 +1797,12 @@ window.DuoWorldMap = (() => {
     }
     function geometry() {
       scale=fit*zoom;
-      cx=boundedCenter(cx,w/(2*scale),W);
-      // The district sheet covers the bottom of the portrait map. Keep the
-      // uncovered part inside the atlas, just as a free camera keeps its full view inside.
-      const top=focus===null?0:focusTop,bottom=focus===null?h:focusBottom;
-      const offset=((top+bottom)/2-h/2)/scale;
-      cy=boundedCenter(cy+offset,(bottom-top)/(2*scale),H)-offset;
+      // An edge district can sit closer to the atlas edge than half a viewport.
+      // Keep navigation bounded, but center a selected building like any other.
+      if(focus===null){
+        cx=boundedCenter(cx,w/(2*scale),W);
+        cy=boundedCenter(cy,h/(2*scale),H);
+      }
       ox=w/2-cx*scale;oy=h/2-cy*scale;
       cameraPending=true;dirty=true;
     }
@@ -1817,7 +1816,10 @@ window.DuoWorldMap = (() => {
       // attaching textures for intermediate viewports interrupted the first zoom.
       if(w && h && detailsPending&&!tween&&!pointers.size&&!wheelTimer)updateDetails();
     }
-    const districtPanel=root.closest(".pg-pane")?.querySelector(".pg-overlay");
+    const pane=root.closest(".pg-pane"),districtPanel=pane?.querySelector(".pg-overlay"),districtTitle=pane?.querySelector(".pg-head h2");
+    function titleInset(){
+      return districtTitle?Math.max(0,districtTitle.getBoundingClientRect().bottom-surface.getBoundingClientRect().top):0;
+    }
     function resize() {
       const width=surface.clientWidth,height=surface.clientHeight;
       const bottom=bottomInset();
@@ -1825,7 +1827,7 @@ window.DuoWorldMap = (() => {
       // A WebView using density-independent pixels needs its actual screen ratio.
       const density=Math.min(window.devicePixelRatio||1,Math.max(1,1920/Math.max(innerWidth,innerHeight)));
       if(w===width && h===height && physicalDensity===density){
-        if(focus!==null && bottom!==inset)frameDistrict(focus,bottom,false);
+        if(focus!==null && (bottom!==inset || titleInset()!==focusTitleEnd))frameDistrict(focus,bottom,false);
         return;
       }
       w=width;h=height;physicalDensity=density;gestureBounds=null;pointers.clear();
@@ -1881,16 +1883,22 @@ window.DuoWorldMap = (() => {
       frameDistrict(index,bottomInset(),true);
     }
     function frameDistrict(index,bottom,animated){
-      const d=districts[index];if(!d||w<=44||h<=132)return;
-      focus=index;inset=clamp(bottom,0,Math.max(0,h-156));
-      const title=surface.closest?.(".pg-pane")?.querySelector(".pg-head h2");
-      const titleEnd=title?title.getBoundingClientRect().bottom-surface.getBoundingClientRect().top:48;
-      const pad=Math.max(10,w*.025),upper=titleEnd+pad,lower=h-inset-pad;
+      const d=districts[index];if(!d||!w||!h)return;
+      focus=index;inset=bottom;focusTitleEnd=titleInset();
+      const availableHeight=Math.max(1,h-inset-focusTitleEnd);
+      const shortSide=Math.min(w,availableHeight);
+      const pad=Math.min(shortSide*.12,Math.max(10,shortSide*.055));
       const [x,y,width,height]=d.rect;
-      focusTop=upper;focusBottom=Math.max(upper+1,lower);
-      const z=clamp(districtFill*Math.min((w-2*pad)/width,(focusBottom-focusTop)/height)/fit,1,maxZoom);
-      const visibleMid=(focusTop+focusBottom)/2;
-      pose(x+width/2,y+height/2+(h/2-visibleMid)/(z*fit),z,animated?375:0);
+      const targetScale=Math.min((w-2*pad)/width,(availableHeight-2*pad)/height);
+      const centerX=x+width/2,visibleMid=focusTitleEnd+availableHeight/2;
+      // A centered edge district can expose the end of the painting on a wide
+      // screen. Feather both sides equally, outside the building's silhouette.
+      const gutter=Math.max(0,w/2-Math.min(centerX,W-centerX)*targetScale);
+      const feather=Math.min(w*.06,Math.max(0,(w-width*targetScale)/2-gutter));
+      surface.classList.toggle("wm-edge-focus",gutter>1);
+      surface.style.setProperty("--wm-gutter",gutter+"px");
+      surface.style.setProperty("--wm-feather",feather+"px");
+      pose(centerX,y+height/2+(h/2-visibleMid)/targetScale,targetScale/fit,animated?375:0);
     }
     function revealStage(index,quality) {
       if(closed||wanted!==index)return;
@@ -2015,6 +2023,12 @@ window.DuoWorldMap = (() => {
       if(focus!==null||e.button!==0)return;tween=null;const p=touchPoint(e);if(!pointers.size){moved=false;start=p;}else moved=true;
       pointers.set(e.pointerId,p);surface.setPointerCapture(e.pointerId);
     });
+    // A map tap selects its district on pointerup. Cancel the compatibility
+    // mouse click at its source before the task panel can appear under it.
+    // The panel is a sibling of the map and receives the next tap normally.
+    listen(surface,"touchstart",e=>{
+      if(focus===null && e.cancelable && e.target.closest?.(".wm-target"))e.preventDefault();
+    },{passive:false});
     listen(surface,"pointermove",e=>{
       if(!pointers.has(e.pointerId))return;
       const prevPoints=Array.from(pointers.values()),prev=pointers.get(e.pointerId),p=touchPoint(e);pointers.set(e.pointerId,p);
@@ -2045,7 +2059,11 @@ window.DuoWorldMap = (() => {
     listen(window,"online",retryVisibleAtlas);
     listen(document,"visibilitychange",()=>{retryVisibleAtlas();prev=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;}else redraw();});
     const obs=new ResizeObserver(()=>{if(!parked)resize();});
-    function observeSize(){obs.observe(surface);if(districtPanel)obs.observe(districtPanel);}
+    function observeSize(){
+      obs.observe(surface);
+      if(districtPanel)obs.observe(districtPanel);
+      if(districtTitle)obs.observe(districtTitle);
+    }
     observeSize();
     function park(){
       // If a stage is still loading, close normally so its pending callbacks
@@ -3213,7 +3231,8 @@ window.DuoResidents = (() => {
   const portraitSheet=document.getElementById("catalog-portraits").src;
   function art(type, i) { return window.duoArt("art/" + type + "-" + String(i).padStart(2, "0") + ".webp"); }
   function esc(s) { return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
-  let resourceEntries=[], prestigeEntry=null, resourceList=null;
+  let resourceEntries=[], prestigeEntry=null;
+  const catalogViews=new Map(),scrolledLists=new WeakSet();
   const purchaseModes=[1,10,25,0], quantityKey="integrals.duomax.resource-quantity.v1";
   function resourceQuantity(value) {
     if(value==null||value==="")return 1;
@@ -3237,10 +3256,10 @@ window.DuoResidents = (() => {
     if(quantity===next)return;
     quantity=next;
     try {localStorage.setItem(quantityKey,String(quantity));} catch(_) {}
-    if(section!=="resources"||!pane)return;
-    pane.querySelectorAll("[data-page-action=quantity]").forEach(button=>
+    const resourcePane=catalogViews.get("resources")?.pane;
+    resourcePane?.querySelectorAll("[data-page-action=quantity]").forEach(button=>
       button.setAttribute("aria-pressed",String(Number(button.dataset.key)===quantity)));
-    refresh();
+    if(pane && section==="resources")refresh();
   }
   function copyChanged(el, value) { if(el && el.textContent !== value) el.textContent=value; }
   function updateBalance(value){
@@ -3600,7 +3619,6 @@ window.DuoResidents = (() => {
       closeButton()+'</div>'+body+'</div>';
   }
   const researchGroups=new Map();
-  let researchList=null;
   function childKey(node){
     return node.nodeType===1 && node.dataset?.pageAction ? node.dataset.pageAction+":"+(node.dataset.key||"") : null;
   }
@@ -3891,19 +3909,21 @@ window.DuoResidents = (() => {
       map=null;
     }
     clearSeen();
-    if(pane)pane.removeEventListener("click",handle);
-    if(pane && section==="resources"){
+    if(pane && section==="world")pane.removeEventListener("click",handle);
+    if(pane && (section==="resources" || section==="research")){
+      if(selected?.type==="research")list.querySelector('[data-page-action="research"][aria-pressed="true"]')?.setAttribute("aria-pressed","false");
       list.removeAttribute("inert");
-      list.remove();
-      resourceList=list;
-    }
-    if(pane && section==="research"){
-      list.querySelector('[data-page-action="research"][aria-pressed="true"]')?.setAttribute("aria-pressed","false");
-      list.remove();researchList=list;
+      if(selected){delete pane.dataset.detail;delete details.dataset.kind;details.hidden=true;details.replaceChildren();}
+      if(scrolledLists.delete(list))list.scrollTop=0;
     }
     selected=null;signature=null;detailSignature=null;pane=null;balance=null;
     if(!container || !["resources","research","world"].includes(name))return;
     section=name;
+    if(catalogViews.has(name)){
+      ({pane,list,details,balance}=catalogViews.get(name));
+      refresh(snapshot,name==="resources");
+      return;
+    }
     if(name==="world" && parkedWorld){
       clearTimeout(worldExpiry);
       ({map,pane,list,details}=parkedWorld);parkedWorld=null;
@@ -3921,20 +3941,16 @@ window.DuoResidents = (() => {
       (name!=="world"?'<div class="pg-purchase-gains" aria-live="polite" aria-relevant="additions"></div>':'')+
       '<div class="pg-overlay" hidden></div></section>';
     pane=container.firstElementChild;list=pane.querySelector(".pg-list");details=pane.querySelector(".pg-overlay");balance=pane.querySelector(".pg-balance");
-    if(name==="research" && researchList){
-      // The new scroller already starts at the top. Keep the existing artwork
-      // without forcing layout by resetting scrollTop on a reattached list.
-      list.append(...researchList.children);
+    if(name!=="world"){
+      catalogViews.set(name,{pane,list,details,balance});
+      list.addEventListener("scroll",event=>scrolledLists.add(event.currentTarget),{passive:true});
     }
     if(name==="resources"){
       pane.style.setProperty("--pg-portrait-sheet",'url("'+portraitSheet+'")');
-      if(resourceList){
-        list.append(...resourceList.children);
-      }
       bindResourceTouches(pane);
     }
     else pane.addEventListener("click",handle);
-    refresh(snapshot,name==="resources" && !!resourceList);
+    refresh(snapshot);
   }
   function leaveDistrictForQuest(){
     if (selected?.type!=="district") return null;
@@ -6562,7 +6578,7 @@ function draw(){
     animated=true;
   }
   if(showScene && skin && visible(diskSurface)){paint(diskSurface,skin,t,true);animated=animated||!!skin.fx;}
-  const previewExposed=preview&&(!overlay||overlay.hidden||overlay.contains(preview));
+  const previewExposed=!parked&&preview&&(!overlay||overlay.hidden||overlay.contains(preview));
   if(previewExposed && previewOnScreen && previewLook && (previewLook.fx||previewDisk) && visible(preview)){paint(preview,previewLook,t,previewDisk);animated=animated||!!previewLook.fx;}
   if(animated&&!motion.matches)scheduleDraw();
 }
@@ -6688,7 +6704,27 @@ function decodeThumbnail(image,src){
 }
 let lastGallerySize=null;
 let thumbnailObserver,stopThumbnails,galleryResize,refreshGallery,closeGalleryPreview,stopGalleryLayout;
+// Only a gallery left on its initial view can return unchanged. Release decoded
+// images and observers on backgrounding, rotation, or after a short absence.
+let parkGallery,restoreGallery,galleryFrame,parked=false,expiry=0;
+function releaseParked(){
+  if(!parked)return;
+  const frame=galleryFrame;
+  unmount();frame?.remove();previousThumbnails.clear();
+}
+function park(){
+  if(!parkGallery?.()){
+    const frame=galleryFrame;
+    unmount();frame?.remove();return;
+  }
+  parked=true;
+  expiry=setTimeout(releaseParked,15000);
+}
+window.addEventListener('resize',releaseParked);
+window.addEventListener('duopause',releaseParked);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseParked();});
 function unmount(){
+  clearTimeout(expiry);parked=false;parkGallery=null;restoreGallery=null;galleryFrame=null;
   refreshGallery=null;closeGalleryPreview=null;stopGalleryLayout?.();stopGalleryLayout=null;
   stopThumbnails?.();stopThumbnails=null;
   thumbnailObserver?.disconnect();thumbnailObserver=null;
@@ -6696,13 +6732,19 @@ function unmount(){
   previewObserver?.disconnect();preview=null;previewLook=null;previewOnScreen=false;scheduleDraw();
 }
 function render(root,options={}){
+  if(parked && restoreGallery?.(root,options)){
+    clearTimeout(expiry);parked=false;refreshGallery?.();scheduleDraw();return;
+  }
   unmount();init();
   let kind=categories.some(([id])=>id===options.kind)?options.kind:'themes',filter='all',target,activeButton,earned,origin;
   const wide=matchMedia('(orientation: landscape)');
-  let pinned=false;
+  let pinned=false,untouched=true,pauseImages,resumeImages;
+
   const shortcut=window.DuoShortcut;
   let canPinShortcut;
   const frame=node('section','ap-collection'),tabs=node('div','ap-tabs'),body=node('div','ap-browser'),detail=node('article','ap-detail');
+  frame.addEventListener('click',()=>{untouched=false;},{once:true,capture:true});
+  galleryFrame=frame;
   const panel=node('div','ap-preview'),copy=node('div','ap-detail-copy'),name=node('h3'),caption=node('p','ap-description');
   const condition=node('p','ap-condition'),action=button('ap-use','',applySelection);
   const close=button('ap-detail-close nav-control','×',()=>dismissPreview(true));
@@ -6722,6 +6764,7 @@ function render(root,options={}){
   chapters.setAttribute('role','group');chapters.setAttribute('aria-label','Главы коллекции');
   filters.setAttribute('role','group');filters.setAttribute('aria-label','Доступность оформлений');
   const scrollArea=node('div','ap-scroll-area'),track=node('div','ap-scroll-track');
+  grid.addEventListener('scroll',()=>{untouched=false;},{once:true,passive:true});
   grid.id='ap-gallery-grid';scrollArea.append(grid,track);
   const measureScroll=bindGalleryScrollbar(grid,track);
   filterbar.append(current,filters);library.append(filterbar,scrollArea);
@@ -6759,7 +6802,10 @@ function render(root,options={}){
     lastGallerySize={viewportWidth:innerWidth,viewportHeight:innerHeight,w,h,rem,cols,artHeight,
       tileHeight,rowPitch:tileHeight+gap,firstRowTop:parseFloat(css.paddingTop)||0};
     applySize(lastGallerySize);
-    measureScroll();
+    // The card dimensions just changed. Measure scroll bounds after layout,
+    // without forcing another synchronous pass over the catalogue here.
+    if(galleryResize)requestAnimationFrame(()=>{if(grid.isConnected)measureScroll();});
+    else measureScroll();
   }
   function applySize(size){
     measuredWidth=size.w;measuredHeight=size.h;measuredScale=size.rem;
@@ -6970,6 +7016,16 @@ function render(root,options={}){
         upgrade(images);
       },{root:grid,rootMargin:'480px 0px'});
     }else grid.addEventListener('scroll',near,{passive:true});
+    pauseImages=()=>{
+      if(!thumbnailObserver)return false;
+      thumbnailObserver.disconnect();
+      // A parked gallery uses the same HD budget as a detached one.
+      previousThumbnails.clear();
+      const keep=new Set(imagesInRange(0,0,measuredHeight).slice(0,24));
+      for(const image of requested.keys())if(!keep.has(image))release(image);
+      deferredImages.clear();return true;
+    };
+    resumeImages=()=>{for(const card of cards.values())thumbnailObserver.observe(card);};
     stopThumbnails=()=>{
       mounted=false;cancelAnimationFrame(firstFrame);deferredImages.clear();grid.removeEventListener('scroll',near);
       previousThumbnails.clear();
@@ -7010,7 +7066,9 @@ function render(root,options={}){
         && lastGallerySize.viewportWidth===innerWidth && lastGallerySize.viewportHeight===innerHeight;
       if(sameViewport)applySize(lastGallerySize);
       root.replaceChildren(frame);
-      if(!sameViewport)measureTiles();
+      // The observer measures the mounted grid before the first paint. Reading
+      // its width in the touch handler forces the entire new page to lay out twice.
+      if(!galleryResize)measureTiles();
     }else{
       grid.scrollTop=0;
       measureScroll();
@@ -7108,9 +7166,17 @@ function render(root,options={}){
     measureTiles();
   }
   showKind();
+  parkGallery=()=>untouched && pauseImages();
+  restoreGallery=(nextRoot,args)=>{
+    if(nextRoot!==root || args.kind || !frame.isConnected)return false;
+    const next=Economy.snapshot();
+    if(next.prestigeLevel!==state.prestigeLevel || next.cosmicAscensions!==state.cosmicAscensions)return false;
+    resumeImages();return true;
+  };
   wide.addEventListener('change',layoutChanged);
   stopGalleryLayout=()=>wide.removeEventListener('change',layoutChanged);
   refreshGallery=()=>{
+    if(parked)return;
     if(!frame.isConnected){unmount();return;}
     const next=window.Honors?.earnedIDs();if(!next||next.size===earned.size)return;
     const changed=list.filter(item=>item.requiredAchievementID&&next.has(item.requiredAchievementID)&&!earned.has(item.requiredAchievementID));
@@ -7192,7 +7258,7 @@ async function widgetArtwork(){
   const [backgroundPng,buttonPng]=await Promise.all([widgetPng(background),widgetPng(button)]);
   return {theme,skin,background:backgroundPng,button:buttonPng};
 }
-return {init,render,unmount,visual,paintDisk,widgetArtwork,back:()=>closeGalleryPreview?.()||false,selection:()=>({...selected})};
+return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGalleryPreview?.()||false,selection:()=>({...selected})};
 })();
 
 ;
@@ -7566,7 +7632,7 @@ window.Guide = (() => {
     {title:'Голосовое управление',text:'На Дуо Макс начните со слова «Алиса».',art:'voice',commands:[
       ['Запуск и выход', '«Запусти приложение Integrals Clicker» или «Закрой игру».'],
       ['Нажатия раз в полсекунды', '«Кликай за меня». Чтобы остановить серию, скажите «Хватит кликать» или нажмите на ∫.'],
-      ['Решение по шагам', 'После подтверждения ответа скажите «Объясни решение».']
+      ['Решение по шагам', 'Выберите вариант и нажмите «Подтвердить ответ». Когда игра покажет результат, скажите «Алиса, объясни решение».']
     ]}
   ];
   function tag(name,cls,copy){
@@ -8114,7 +8180,10 @@ window.Guide = (() => {
     const run=state.active, result=state.result;
     if(run){
       if(run.review || run.trainingHint==="incorrect")return {ok:true,text:solutionFor(run.definition,run.list[run.index])};
-      return {ok:false,text:"Сначала подтвердите ответ на текущий вопрос."};
+      if(run.trainingHint==="timeout")return {ok:false,text:"Время вышло. Нажмите «Попробовать ещё раз», чтобы ответить на вопрос."};
+      return {ok:false,text:run.selected==null
+        ?"Выберите вариант и нажмите «Подтвердить ответ». Тогда я объясню решение."
+        :"Нажмите «Подтвердить ответ». Тогда я объясню решение."};
     }
     if(wasConfirmed(result)){
       return {ok:true,text:resultSolution(result)};
@@ -9914,6 +9983,9 @@ window.HonorNotices=(()=>{
   const home = byId('home'), stage = byId('apparatus'), button = byId('integral-button');
   const page = byId('section-page'), layer = byId('dialog-layer'), sheetContent = byId('sheet-content');
   const routes = ['research','resources','home','world','appearance'];
+  const catalogs=new Map([...page.querySelectorAll('[data-catalog]')].map(host=>[host.dataset.catalog,host]));
+  const otherRoute=byId('other-route'),galleryRoute=byId('gallery-route');
+  let currentHost=null;
   const header = document.querySelector('.masthead'), tabs = byId('tabs');
   const headerButtons = header.querySelectorAll('[data-sheet]');
   const sheetNames = {
@@ -10225,20 +10297,26 @@ window.HonorNotices=(()=>{
       }
       returnFocus=null;
     }
-    if(active==='appearance')window.Appearance.unmount();
+    if(active==='appearance')window.Appearance.park();
     finishScroll(false);
     active=name;
     tabs.querySelectorAll('[data-route]').forEach(b=>{
       if(b.dataset.route===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
+    const nextHost=catalogs.get(name)||(name==='home'?null:name==='appearance'?galleryRoute:otherRoute);
+    if(currentHost!==nextHost){
+      if(currentHost){currentHost.setAttribute('inert','');currentHost.setAttribute('aria-hidden','true');}
+      if(nextHost){nextHost.removeAttribute('inert');nextHost.removeAttribute('aria-hidden');}
+      currentHost=nextHost;
+    }
     home.hidden=name!=='home';page.hidden=name==='home';
     // Mount the destination from the settled balance, including automatic rewards.
     // Reuse this snapshot for the badges and HUD without rebuilding the open shop.
     const foreground=!document.hidden&&!nativePaused;
     const s=foreground?Economy.tick():Economy.snapshot();
-    window.Pages.render(name,name==='home'||name==='appearance'?null:page,s);
-    if(name==='appearance')window.Appearance.render(page);
-    if(name==='home')page.replaceChildren();
+    window.Pages.render(name,name==='home'||name==='appearance'?null:currentHost,s);
+    if(name==='appearance')window.Appearance.render(galleryRoute);
+    else if(name!=='world')otherRoute.replaceChildren();
     updateNav();
     if(foreground)displaySnapshot(s,false,true);
   }
@@ -10492,6 +10570,7 @@ window.HonorNotices=(()=>{
   });
   function startClock(){
     clearInterval(clock);clock=null;
+    page.parentElement.classList.toggle('release-surfaces',document.hidden||nativePaused);
     if(document.hidden||nativePaused){cancelAnimationFrame(frameRequest);frameRequest=0;return;}
     sync();clock=setInterval(()=>sync(true),500);
   }
