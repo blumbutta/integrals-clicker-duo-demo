@@ -3,7 +3,7 @@ window.ProgressReset=(()=>{
   'use strict';
   const saveKey='integrals.duomax.progress.v1', journal='integrals.duomax.reset-generation.v1';
   const ownedKeys=new Set([saveKey,'integrals-clicker-duo-tutorial-v1','mathclicker.duo.appearance.v1',
-    'mathclicker.duo.appearance.v1.seen','duo.avatar','integrals.duo.sound','integrals.duo.haptics',
+    'mathclicker.duo.appearance.v1.seen','duo.avatar','integrals.duo.sound','integrals.duo.music','integrals.duo.effects','integrals.duo.haptics',
     'integrals.duomax.launcher-preview.v1','integrals.duomax.resource-quantity.v1','integrals.duomax.leaderboard.v1']);
   let store,generation=null,frozen=false,stage=0,dialog,title,description,cancel,action,error,trigger;
   try{store=window.localStorage;generation=store.getItem(journal);}catch(_){}
@@ -3298,6 +3298,8 @@ window.DuoResidents = (() => {
   function resourceIncome(r) {
     return rate(r.unitProduction)+" ∫/с "+(r.owned?"за единицу":"за первую единицу");
   }
+  const infoIcon='<svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v5"/><circle cx="10" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg>';
+  const prestigeAmount=IntegralNumbers.prestigePrice.replace(/[\u00a0\u202f]/g,"\u2009")+" ∫";
   function resourceRow(s,r,index) {
       const b=buyInfo(r,s), name=r.discovered?r.name:"Неизвестный ресурс", previous=s.resources[index-1];
       const requirement=!r.unlocked ? (previous?.discovered ? "Сначала получите: "+previous.name : "Сначала откройте предыдущий ресурс") : "";
@@ -3306,7 +3308,7 @@ window.DuoResidents = (() => {
       const color=r.discovered?["#284052","#244637","#2b365e","#60482b","#173f4a","#3b3158","#45284d","#293f66","#273651","#512f45","#205257"][index%11]:"#25313a";
       return '<article class="pg-resource '+(b.allowed?"pg-ready":"")+'" data-row="'+r.id+'" style="--resource-color:'+color+'">'+
         '<button type="button" class="pg-buy" '+purchaseAttrs(r,b)+' aria-label="Купить '+esc(name)+'" aria-describedby="resource-facts-'+r.id+' resource-price-'+r.id+'"></button>'+
-        '<div class="pg-resource-heading"><strong>'+esc(r.discovered?r.name:"???")+'</strong><button class="pg-info" '+idAttr("resource",r.id)+' aria-label="Описание: '+esc(name)+'"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="8"/><path d="M10 9v5"/><circle cx="10" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg></button></div>'+
+        '<div class="pg-resource-heading"><strong>'+esc(r.discovered?r.name:"???")+'</strong><button class="pg-info" '+idAttr("resource",r.id)+' aria-label="Описание: '+esc(name)+'">'+infoIcon+'</button></div>'+
         '<div class="pg-resource-body">'+
         '<span class="pg-art-box">'+resourceImage(s,r,r.discovered,index)+(r.unseen?'<b class="pg-new">!</b>':'')+'</span>'+
         '<span class="pg-resource-copy"><small>'+esc(description)+'</small></span>'+
@@ -3317,14 +3319,19 @@ window.DuoResidents = (() => {
     return last.owned ? 'Неизвестный ресурс' : last.discovered ? 'Сначала получите: '+last.name : 'Сначала откройте предыдущий ресурс';
   }
   function prestigeRow(s,last){
-    const known=s.prestigeDiscovered,affordable=s.hasPrestigeResource&&s.balance>=s.prestigePrice;
+    if(!s.prestigeDiscovered){
+      return '<button type="button" class="pg-resource pg-mystery-resource" data-page-action="prestige" aria-labelledby="mystery-label" aria-describedby="mystery-hint mystery-price">'+
+        '<span class="pg-resource-heading"><strong id="mystery-label" aria-label="Неизвестный ресурс">???</strong><span class="pg-info" aria-hidden="true">'+infoIcon+'</span></span>'+
+        '<span class="pg-resource-body"><span class="pg-art-box"><span class="pg-unknown" aria-hidden="true">?</span></span>'+
+        '<span class="pg-resource-copy"><small id="mystery-hint">'+esc(blackHoleRequirement(last))+'</small></span>'+
+        '<em class="pg-resource-price" id="mystery-price">'+prestigeAmount+'</em></span></button>';
+    }
+    const affordable=s.hasPrestigeResource&&s.balance>=s.prestigePrice;
     const ranks=['0','I','II','III','IV','V','VI','VII','VIII','IX','X'];
-    const symbol=known?'<duo-black-hole compact aria-hidden="true"></duo-black-hole>':'<span class="bh-unknown" aria-hidden="true">?</span>';
-    const hint=known?'<b class="bh-ranks">'+ranks[s.prestigeLevel]+' → '+ranks[(s.prestigeLevel+1)%11]+'</b>':'<small>'+esc(blackHoleRequirement(last))+'</small>';
     return '<button type="button" class="pg-resource pg-blackhole '+(affordable?'pg-ready':'')+'" data-page-action="prestige">'+
-      '<span class="bh-heading"><span class="bh-icon">'+symbol+'</span><span><strong>'+(known?'Чёрная дыра':'???')+'</strong>'+hint+'</span></span>'+
-      '<span class="bh-price"><small>'+(known?'Цена перехода':'Цена')+'</small><em>'+IntegralNumbers.prestigePrice+' ∫</em></span>'+
-      '<span class="bh-more"><small>'+(known?'Подробнее о переходе':'Подробнее')+'</small><b aria-hidden="true">›</b></span></button>';
+      '<span class="bh-heading"><span class="bh-icon"><duo-black-hole compact aria-hidden="true"></duo-black-hole></span><span><strong>Чёрная дыра</strong><b class="bh-ranks">'+ranks[s.prestigeLevel]+' → '+ranks[(s.prestigeLevel+1)%11]+'</b></span></span>'+
+      '<span class="bh-price"><small>Цена перехода</small><em>'+IntegralNumbers.prestigePrice+' ∫</em></span>'+
+      '<span class="bh-more"><small>Подробнее о переходе</small><b aria-hidden="true">›</b></span></button>';
   }
   // The shop is a stable list: purchases change numbers, thresholds change
   // button state, and a discovery replaces just one hidden portrait.
@@ -3382,7 +3389,10 @@ window.DuoResidents = (() => {
     });
     if(prestigeEntry.shown!==prestigeState) {
       const tpl=document.createElement("template");tpl.innerHTML=prestigeRow(s,last);
-      prestigeEntry.node.replaceChildren(...Array.from(tpl.content.firstElementChild.childNodes));
+      const focused=document.activeElement===prestigeEntry.node;
+      const next=tpl.content.firstElementChild;
+      prestigeEntry.node.replaceWith(next);prestigeEntry.node=next;
+      if(focused)next.focus({preventScroll:true});
       prestigeEntry.shown=prestigeState;
     }
     prestigeEntry.node.classList.toggle("pg-ready",s.hasPrestigeResource&&s.balance>=s.prestigePrice);
@@ -3606,7 +3616,7 @@ window.DuoResidents = (() => {
     }else if(type==="residents"){
       return DuoResidents.render(s,residentsTab,resourceImage);
     }else if(type==="mystery"){
-      title="Неизвестный ресурс";body='<p>'+esc(s.hasPrestigeResource?"Название откроется, когда вы накопите нужное количество интегралов.":blackHoleRequirement(s.resources[s.resources.length-1]))+'</p><div class="pg-detail-facts bh-price"><small>Цена</small><strong>'+IntegralNumbers.prestigePrice+' ∫</strong></div>';
+      title="Неизвестный ресурс";body='<p>'+esc(s.hasPrestigeResource?"Название откроется, когда вы накопите нужное количество интегралов.":blackHoleRequirement(s.resources[s.resources.length-1]))+'</p><div class="bh-mystery-price"><small>Цена</small><strong>'+prestigeAmount+'</strong></div>';
     }else{
       title="Задания";
       body=quests.length?quests.map(q=>{
@@ -5799,7 +5809,7 @@ window.Guide = (() => {
       clickScene(art);
     }else if(type==='voice'){
       const pulse=tag('span','gd-voice-pulse');
-      pulse.append(image('formula.svg'));art.append(pulse);
+      pulse.append(image('guide/alice.svg'));art.append(pulse);
     }else if(type==='resources'){purchaseScene(art);}
     else if(type==='upgrade'){studyScene(art);}
     else if(type==='city'){cityScene(art);}
@@ -7720,6 +7730,7 @@ window.Extras = (() => {
       sub=next;
       const showStats=sub==='stats';
       statView.hidden=!showStats;settingsView.hidden=showStats;
+      document.getElementById('dialog-layer').classList.toggle('profile-settings-scroll',!showStats);
       for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.sub===sub));
       if(showStats){
         fields=fields||buildStats(statView);statsFields=fields;
@@ -7797,7 +7808,7 @@ window.Extras = (() => {
       });
       updateProfileAvatars();
     };
-    [['sound','Музыка и звуки'],['haptics','Отклик на касания']].forEach(([key,name])=>{
+    [['music','Музыка'],['sound','Звуковые эффекты'],['haptics','Отклик на касания']].forEach(([key,name])=>{
       const label=document.createElement('label');label.textContent=name;
       const input=document.createElement('input');
       input.type='checkbox';input.dataset.preference=key;input.setAttribute('role','switch');
@@ -7906,6 +7917,7 @@ window.Extras = (() => {
   }
   function close(){
     statsFields=null;
+    if(screen==='profile'||screen==='settings')document.getElementById('dialog-layer').classList.remove('profile-settings-scroll');
     if(screen==='daily'){
       releaseWheel();
       document.getElementById('dialog-layer').classList.remove('dw-open');
@@ -8424,8 +8436,13 @@ window.HonorNotices=(()=>{
         range=content-height;
         if(range<=0)return;
         const track=Math.max(0,height-6);
-        const size=Math.min(track,Math.max(24,track*height/content));
-        trackTop=scroller.getBoundingClientRect().top-layer.getBoundingClientRect().top+3;
+        const scrollerRect=scroller.getBoundingClientRect(),layerRect=layer.getBoundingClientRect();
+        const settings=station.hasAttribute('data-landscape') && layer.classList.contains('profile-settings-scroll');
+        // Settings has room beside the centered cards for a small position indicator.
+        const thumbScale=settings?Math.min(track,100):track;
+        const size=Math.min(track,Math.max(24,thumbScale*height/content));
+        if(settings)indicator.style.setProperty('--settings-list-inset',(layerRect.right-scrollerRect.right)+'px');
+        trackTop=scrollerRect.top-layerRect.top+3;
         travel=track-size;
         indicator.style.height=size+'px';
       }

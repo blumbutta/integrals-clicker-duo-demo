@@ -5,6 +5,8 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   let pointer, focusedAnchor, contextAnchor, resizeWatch, treeWatch, frame, scrolledAnchor;
   let mapCameraWatch;
   const capturedPointers = new Map();
+  const menuExit = document.getElementById('exit-game');
+  const exitMenu = menuExit?.parentElement;
   let scoreGain,finaleDisc,invite,inviteQR,connect;
   const listen = (type, handler, options=true) => window.addEventListener(type, handler, options);
   const element = (tag, cls, parent) => {
@@ -32,8 +34,13 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   }
   function contains(outer, inner) { return !!inner && !!outer && (outer === inner || outer.contains(inner)); }
   function exitButton() {
-    const button = document.getElementById('exit-game');
-    return button && !button.disabled && !button.closest('[inert],[hidden]') ? button : null;
+    return menuExit && !menuExit.disabled && !menuExit.closest('[inert],[hidden]') ? menuExit : null;
+  }
+  function placeExit(parent) {
+    if (!parent || !menuExit || menuExit.parentElement === parent) return;
+    const focused = document.activeElement === menuExit;
+    parent.append(menuExit);
+    if (focused) focus(menuExit);
   }
   function exitDialog() {
     const dialog = document.getElementById('exit-dialog');
@@ -460,9 +467,11 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const mainFrame=frameRegion(ring,anchor,region,viewport,bounds,p);
     const contextFrame=frameRegion(contextRing,context,context && clippedRect(context,bounds),viewport,bounds,p);
     const regions=[mainFrame,contextFrame].filter(Boolean);
+    // In portrait the real menu button occupies its own row above the scrolling card.
+    const portraitFinale=spec.id==='completed' && matchMedia('(orientation:portrait)').matches;
+    placeExit(portraitFinale ? root : exitMenu);
     const exitBounds=exitButton()?.getBoundingClientRect();
-    // The opaque finale covers the station; keep its ordinary exit accessible there.
-    const exitCutout=spec.id==='completed' && exitBounds?.width && exitBounds?.height
+    const exitCutout=spec.id==='completed' && !portraitFinale && exitBounds?.width && exitBounds?.height
       ? `radial-gradient(ellipse ${exitBounds.width/2}px ${exitBounds.height/2}px at ${exitBounds.left-viewport.left+exitBounds.width/2}px ${exitBounds.top-viewport.top+exitBounds.height/2}px, transparent 98%, black 100%)`
       : 'none';
     if(root.style.getPropertyValue('--tr-exit-cutout')!==exitCutout) root.style.setProperty('--tr-exit-cutout',exitCutout);
@@ -573,6 +582,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
   function hide() {
     spec=null;
     if (!root) return;
+    placeExit(exitMenu);
     root.hidden=true;
     document.body.removeAttribute('data-training-instruction');
     treeWatch.disconnect();

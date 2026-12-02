@@ -7,16 +7,23 @@ window.DuoAudio = (() => {
   const known=new Set([...effects,'world-charge','world-infall','world-launch','world-birth']);
   const notices=new Set(['golden','reward','miss','correct','loss','achievement','prestigeOpen']);
   const vibration={click:8,purchase:16,golden:[18,38,30],correct:15,loss:35,reward:[12,40,22],achievement:[12,40,22],'world-birth':32};
-  const prefs={sound:true,haptics:true};
-  for(const key of Object.keys(prefs)) {
-    try { prefs[key]=localStorage.getItem('integrals.duo.'+key)!=='off'; } catch (_) {}
-  }
+  const prefs={music:true,sound:true,haptics:true};
+  const storageKeys={music:'integrals.duo.music',sound:'integrals.duo.effects',haptics:'integrals.duo.haptics'};
+  try {
+    // Older versions used a single switch for the soundtrack and all effects.
+    const previous=localStorage.getItem('integrals.duo.sound');
+    for(const key of Object.keys(prefs)){
+      const saved=localStorage.getItem(storageKeys[key]);
+      prefs[key]=(saved ?? (key==='haptics'?null:previous))!=='off';
+    }
+  } catch (_) {}
   let context=null,music=null,gain=null,musicLoading=false,started=false,calledResume=null,calledSuspend=null,priority=null;
+  let musicOffset=0,musicStartedAt=0;
   let foreground=window.DuoStartup?.isForeground?.()!==false,pageAway=false;
   let transportGeneration=0,noticeSequence=0,voiceSequence=0;
   const decoded=new Map(), voices=[];
   let ambientRequested=false,ambient=null,holeLoop=null,worldActive=false,cue=null;
-  function canPrepare(){return foreground && !pageAway && !document.hidden && prefs.sound;}
+  function canPrepare(){return foreground && !pageAway && !document.hidden && (prefs.music || prefs.sound);}
   function active(){return started && canPrepare();}
   function enabled(key){return !!prefs[key];}
   const readyEffects=new Map();
@@ -27,7 +34,7 @@ window.DuoAudio = (() => {
     try{
       // Prioritize input sounds while limiting simultaneous fetches and decoders.
       for(let i=0;i<effects.length;i+=2){
-        if(!context || !canPrepare())return;
+        if(!context || !prefs.sound || !canPrepare())return;
         await Promise.all(effects.slice(i,i+2).map(load));
       }
     }finally{warmingEffects=false;}
@@ -55,7 +62,8 @@ window.DuoAudio = (() => {
   // Decode during the title. Opening a context never starts a source by itself.
   function prepare(){
     if(!canPrepare() || !ensureContext())return;
-    load(musicName);warmEffects();
+    if(prefs.music)load(musicName);
+    if(prefs.sound)warmEffects();
   }
   if(window.requestIdleCallback)window.requestIdleCallback(prepare,{timeout:300});
   else setTimeout(prepare,0);
@@ -64,7 +72,13 @@ window.DuoAudio = (() => {
     try{node.stop()}catch(_){}
     node.disconnect();
   }
-  function musicVolume(){return worldActive ? 0 : ambientRequested ? .14 : .32;}
+  function pauseMusic(){
+    if(!music)return;
+    musicOffset=(musicOffset+context.currentTime-musicStartedAt)%music.buffer.duration;
+    stopNode(music);music=null;
+    gain.disconnect();gain=null;
+  }
+  function musicVolume(){return worldActive ? 0 : ambientRequested && prefs.sound ? .14 : .32;}
   function mixMusic(fade=false){
     if(!gain)return;
     const volume=gain.gain,target=musicVolume(),now=context.currentTime;
@@ -90,7 +104,7 @@ window.DuoAudio = (() => {
     return holeLoop;
   }
   function updateAmbience(){
-    if(!active() || !ambientRequested || worldActive){
+    if(!prefs.sound || !active() || !ambientRequested || worldActive){
       stopNode(ambient);ambient=null;return;
     }
     if(ambient||!context)return;
@@ -105,7 +119,7 @@ window.DuoAudio = (() => {
     ambientRequested=visible;
     if(visible)begin();
     mixMusic();updateAmbience();
-    if(visible && context && active()){
+    if(visible && prefs.sound && context && active()){
       load('world-charge');load('world-birth');worldBuffer('world-launch');
     }
   }
@@ -136,9 +150,9 @@ window.DuoAudio = (() => {
   }
   function scheduleCue(){
     const current=cue;
-    if(!current||current.node||!active()||!context)return;
+    if(!current||current.node||!prefs.sound||!active()||!context)return;
     worldBuffer(current.name).then(buffer=>{
-      if(cue!==current||current.node||!active())return;
+      if(cue!==current||current.node||!prefs.sound||!active())return;
       const offset=Math.max(0,context.currentTime-current.start);
       if(!buffer||offset>=buffer.duration){
         if(current.name==='world-birth')stopWorldTransition();else cue=null;
@@ -161,10 +175,17 @@ window.DuoAudio = (() => {
     cue={name,start:context.currentTime,node:null};
     scheduleCue();
   }
-  function muteNow(){
+  function stopEffects(){
     transportGeneration++;
     while(voices.length)stopNode(voices.pop());
     stopNode(priority);priority=null;
+    if(waitingForOutput){
+      context.removeEventListener('statechange',waitingForOutput);
+      waitingForOutput=null;
+    }
+  }
+  function muteNow(){
+    stopEffects();
     updateAmbience();
     if(!prefs.sound)stopWorldTransition();
     if(context && context.state!=='suspended' && !calledSuspend){
@@ -196,18 +217,19 @@ window.DuoAudio = (() => {
     if(started || userGesture===true)resumeContext(userGesture===true);
     if(!started)return;
     updateAmbience();scheduleCue();
-    if(!music && !musicLoading){
+    if(prefs.music && !music && !musicLoading){
       musicLoading=true;
       load(musicName).then(buffer=>{
         musicLoading=false;
-        if(!buffer || !active() || music)return;
+        if(!buffer || !prefs.music || !active() || music)return;
         gain=context.createGain();gain.gain.value=musicVolume();gain.connect(context.destination);
-        music=context.createBufferSource();music.buffer=buffer;music.loop=true;music.connect(gain);music.start();
+        music=context.createBufferSource();music.buffer=buffer;music.loop=true;music.connect(gain);
+        musicStartedAt=context.currentTime;music.start(0,musicOffset);
       });
     }
   }
   function begin(userGesture=false){
-    if(canPrepare() && (!context || context.state!=='running' || (started && !music)))transport(userGesture);
+    if(canPrepare() && (!context || context.state!=='running' || (started && prefs.music && !music)))transport(userGesture);
   }
   function unlock(event){
     if(!event.isTrusted)return;
@@ -216,12 +238,20 @@ window.DuoAudio = (() => {
   function setEnabled(key,value){
     if(!(key in prefs))return;
     prefs[key]=Boolean(value);
-    try{localStorage.setItem('integrals.duo.'+key,prefs[key]?'on':'off');}catch(_){}
-    if(key==='sound'){
-      if(!value)window.DuoStationVoice?.stopAnnouncement();
-      transport(Boolean(value));
+    try{localStorage.setItem(storageKeys[key],prefs[key]?'on':'off');}catch(_){}
+    if(key==='haptics'){
+      if(!value && navigator.vibrate)navigator.vibrate(0);
+      return;
     }
-    else if(!value && navigator.vibrate)navigator.vibrate(0);
+    if(key==='music' && !value)pauseMusic();
+    if(key==='sound'){
+      if(!value){
+        stopEffects();stopWorldTransition();
+        window.DuoStationVoice?.stopAnnouncement();
+      }
+      mixMusic();
+    }
+    transport(Boolean(value));
   }
   function play(name){
     if(!known.has(name)||!foreground||document.hidden)return;
@@ -229,13 +259,13 @@ window.DuoAudio = (() => {
       try{navigator.vibrate(vibration[name]);}catch(_){}
     }
     begin();
-    if(!active()||!context)return;
+    if(!prefs.sound||!active()||!context)return;
     if(name.startsWith('world-')){playCue(name);return;}
     const gen=transportGeneration,notice=notices.has(name);
     const sequence=notice?++noticeSequence:++voiceSequence;
     const requested=performance.now();
     const start=buffer=>{
-      if(!buffer || !active() || gen!==transportGeneration)return;
+      if(!buffer || !prefs.sound || !active() || gen!==transportGeneration)return;
       if(notice?sequence!==noticeSequence:sequence<voiceSequence-5)return;
       // An interaction that passed while a device was stalled should never replay later.
       if(name==='click' && performance.now()-requested>250)return;

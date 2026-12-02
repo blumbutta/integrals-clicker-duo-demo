@@ -254,9 +254,28 @@ body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
   #training-coach[data-step="tutorial-invitation"] .tr-actions button {
     min-height:max(44px,2.45em);font-size:1em;
   }
+  #training-coach[data-step="completed"] {
+    --finale-inset:clamp(10px,3vw,36px);
+    grid-template-rows:auto minmax(0,1fr);
+    row-gap:clamp(8px,1vw,14px);
+    padding:max(8px,env(safe-area-inset-top)) 0 max(8px,env(safe-area-inset-bottom));
+  }
+  #training-coach[data-step="completed"] > #exit-game {
+    grid-area:1/1;justify-self:end;position:relative;isolation:isolate;
+    margin-right:max(var(--finale-inset),env(safe-area-inset-right));
+    width:clamp(44px,7vw,72px);height:clamp(44px,7vw,72px);
+    border-radius:0;pointer-events:auto;
+  }
+  #training-coach[data-step="completed"] > #exit-game::before {
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    border:1px solid #8ca6a6;border-radius:22%;background:#19353e;
+  }
+  #training-coach[data-step="completed"] > #exit-game i {width:58%;height:58%}
+  #training-coach[data-step="completed"] > #exit-game:active::before {background:#294951}
   #training-coach[data-step="completed"] .tr-panel {
+    grid-area:2/1;min-height:0;max-height:100%;
     font-size:clamp(16px,3.9vw,46px);
-    width:calc(100% - clamp(20px,6vw,72px));max-width:32em;
+    width:calc(100% - 2 * var(--finale-inset));max-width:32em;
     padding:.85em 1em 1em;text-align:left;justify-items:stretch;
   }
   #training-coach[data-step="completed"] .tr-finale-disc {--disc-size:min(4.3em,11vh);margin:0 0 .6em}
