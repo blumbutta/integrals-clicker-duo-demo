@@ -8517,21 +8517,22 @@ window.DuoWheel=(()=>{
   }
   const enamels=['#0e575c','#263861','#612b33','#12474d','#422e57','#4d381f','#144a69','#522936'];
   function bevel(g,x,y,x2,y2,colors){const grad=g.createLinearGradient(x,y,x2,y2);colors.forEach((c,i)=>grad.addColorStop(i/(colors.length-1),c));return grad;}
-  function metal(g,x=-140,y=-170,x2=142,y2=170){const lin=g.createLinearGradient(x,y,x2,y2);['#ffe3a6','#ca9449','#57301b','#ffe3a6','#57301b','#ca9449'].forEach((c,i)=>lin.addColorStop(i/5,c));return lin;}
   function circle(g,x,y,r,color,stroke,w=1){g.beginPath();g.arc(x,y,r,0,tau);if(color){g.fillStyle=color;g.fill();}if(stroke){g.lineWidth=w;g.strokeStyle=stroke;g.stroke();}}
   function line(g,x,y,X,Y,ink,w){g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=ink;g.lineWidth=w;g.stroke();}
-  function canvas(host,cls){const c=document.createElement('canvas');c.width=c.height=Math.min(1240,Math.max(640,Math.ceil((host.clientWidth||480)*Math.min(devicePixelRatio||1,2))));c.className=cls;host.append(c);const g=c.getContext('2d');g.scale(c.width/400,c.height/400);g.translate(200,200);return g;}
-  function housing(g){
-    circle(g,0,0,199,metal(g));circle(g,0,0,195.5,'#57301b');circle(g,0,0,194,null,'#ffe3a6bd',.9);circle(g,0,0,192,'#061319');circle(g,0,0,180.5,null,metal(g),2.8);
-    for(let i=0;i<120;i++){g.save();g.rotate(i*tau/120);const m=i%5===0;line(g,0,m?183:186,0,190,m?'#ffe3a6d9':'#ffe3a666',m?1:.6);g.restore();}
-    for(let i=0;i<4;i++){const a=(45+i*90)*rad,x=186*Math.cos(a),y=186*Math.sin(a);circle(g,x,y,3.6,bevel(g,x-2,y-2,x+2,y+2,['#ffe3a6','#57301b']));line(g,x-1.7,y+1,x+1.7,y-1,'#061319',.85);}
+  function makeDial(host){
+    const c=document.createElement('canvas');c.className='dw-dial';host.append(c);
+    c.width=c.height=Math.min(1240,Math.ceil((host.clientWidth||400)*Math.min(devicePixelRatio||1,2)));
+    let g;
+    try{g=c.getContext('2d');}catch(_){/* The renderer may refuse a 2D context. */}
+    if(!g){c.width=c.height=0;c.remove();return null;}
+    g.scale(c.width/400,c.height/400);g.translate(200,200);return g;
   }
   function receiptCase(host){
-    const g=canvas(host,'dw-case');
-    housing(g);
-    const fill=g.createRadialGradient(0,0,20.6,0,0,183.2);
-    fill.addColorStop(0,'#245959');fill.addColorStop(1,'#061319');
-    circle(g,0,0,171.6,fill);
+    const frame=new Image();frame.alt='';frame.draggable=false;frame.className='dw-case';
+    frame.src=duoArt('art/wheel-case.svg');host.append(frame);
+  }
+  function releaseCanvases(host){
+    for(const canvas of host.querySelectorAll('canvas'))canvas.width=canvas.height=0;
   }
   function face(g,table,start,images){
     g.clearRect(-200,-200,400,400);g.save();g.scale(.89,.89);
@@ -8558,15 +8559,21 @@ window.DuoWheel=(()=>{
   }
   function themedButton(host){
     const skin=document.createElement('span');skin.className='dw-skin';
-    const art=document.createElement('canvas'),glyph=document.createElement('img');
-    glyph.alt='';glyph.src=duoArt('art/formula.svg');skin.append(art);skin.append(glyph);host.append(skin);
-    const look=window.Appearance?.paintDisk?.(art) || window.Appearance?.visual?.('skins',window.Appearance.selection().skins);
+    const glyph=document.createElement('img');glyph.alt='';glyph.src=duoArt('art/formula.svg');
+    skin.append(glyph);host.append(skin);
+    const selected=window.Appearance?.selection?.().skins;
+    const look=window.Appearance?.visual?.('skins',selected);
     skin.style.backgroundColor=look?.color || '#fffdf6';
     if(look?.dark)glyph.classList.add('dw-light-glyph');
+    if(selected && selected!=='classic'){
+      const art=document.createElement('canvas');skin.prepend(art);
+      try{window.Appearance.paintDisk(art);}catch(_){art.width=art.height=0;art.remove();}
+    }
   }
   function instrument(host,table,start,images){
     const holder=document.createElement('div');holder.className='dw-instrument';host.append(holder);
-    housing(canvas(holder,'dw-case'));const dial=canvas(holder,'dw-dial');face(dial,table,start,images);
+    receiptCase(holder);
+    const dial=makeDial(holder);if(dial)face(dial,table,start,images);
     const hub=document.createElement('span');hub.className='dw-hub';holder.append(hub);themedButton(hub);
     const pawl=document.createElement('span'),pin=document.createElement('span');pawl.className='dw-pawl';pin.className='dw-axle';holder.append(pawl,pin);
     return {holder,dial,pawl};
@@ -8580,11 +8587,25 @@ window.DuoWheel=(()=>{
     const {holder}=instrument(host,geometry(guidePrizes()),10,new Map());
     holder.classList.add('gd-instrument');
   }
+  function playSound(key){
+    // The animation and its receipt must survive an unavailable audio device.
+    try{window.DuoAudio?.play(key);}catch(_){}
+  }
   function mount(host,offer,snapshot,label){
     const table=geometry(offer.prizes),start=360*Math.random(),images=new Map();
     const {holder,dial,pawl}=instrument(host,table,start,images);
     holder.setAttribute('role','img');
     holder.setAttribute('aria-label',table.arcs.map(({p})=>label(p)+' — '+p.weight+'%').join('. '));
+    if(!dial){
+      // A low-memory renderer may decline a backing store. The offer and
+      // its already determined odds remain accessible without a canvas.
+      const choices=document.createElement('ul');choices.className='dw-prize-list';
+      for(const {p} of table.arcs){
+        const row=document.createElement('li');row.textContent=label(p)+' — '+p.weight+'%';choices.append(row);
+      }
+      releaseCanvases(holder);holder.replaceWith(choices);
+      return {spin:(_prize,done)=>done(),dispose(){}};
+    }
     // Align rotation and hinge deflection to the same fixed-step pose. Only
     // the moving dial gets the speed-dependent optical blur of the iOS wheel.
     let lastBlur=0, wheelSize=holder.clientWidth;
@@ -8595,9 +8616,23 @@ window.DuoWheel=(()=>{
       if(blur!==lastBlur){dial.canvas.style.filter=blur?'blur('+blur+'px)':'';lastBlur=blur;}
     };
     update(start,rest(start,table.pegs));
-    for(const {p} of table.arcs)if(p.resourceID){const i=snapshot.resources.findIndex(r=>r.id===p.resourceID);
-      if(i>=0){const img=new Image();img.onload=()=>{if(holder.isConnected && table.arcs.some(a=>a.p.id===p.id&&a.p.resourceID===p.resourceID)){images.set(p.id,img);face(dial,table,start,images);}};img.src=duoArt('art/resource-'+String(i).padStart(2,'0')+'.webp');}}
-    return {async spin(prize,onDone){
+    let cancelSpin=null;
+    const resources=snapshot.resources,loading=[];
+    for(const {p} of table.arcs){
+      const index=p.resourceID?resources.findIndex(r=>r.id===p.resourceID):-1;
+      if(index<0)continue;
+      const image=new Image();loading.push(image);
+      image.onload=()=>{
+        if(!holder.isConnected || !table.arcs.some(a=>a.p.id===p.id && a.p.resourceID===p.resourceID))return;
+        images.set(p.id,image);face(dial,table,start,images);
+      };
+      image.src=duoArt('art/resource-'+String(index).padStart(2,'0')+'.webp');
+    }
+    return {dispose(){
+      cancelSpin?.();
+      for(const image of loading)image.onload=null;
+      images.clear();
+    },async spin(prize,onDone){
       // A capped resource may be paid out as integrals during the atomic award.
       const awarded=table.arcs.find(a=>a.p.id===prize.id);
       if(awarded && awarded.p.resourceID!==prize.resourceID){
@@ -8605,25 +8640,28 @@ window.DuoWheel=(()=>{
       }
       const media=matchMedia('(prefers-reduced-motion: reduce)');let closed=false,raf=0,delay=0,lastTick=-1000,lastContact=0;
       const live=()=>!closed&&holder.isConnected;
-      function finish(){
+      function stop(){
         if(closed)return;closed=true;cancelAnimationFrame(raf);clearTimeout(delay);
         document.removeEventListener('visibilitychange',visibility);window.removeEventListener('duopause',finish);
         if(media.removeEventListener)media.removeEventListener('change',preference);else media.removeListener(preference);
-        if(holder.isConnected)onDone();
+        holder.classList.remove('dw-spinning');dial.canvas.style.filter='';cancelSpin=null;
       }
+      function finish(){if(!closed){stop();if(holder.isConnected)onDone();}}
       function visibility(){if(document.hidden)finish();}function preference(){if(media.matches)finish();}
       document.addEventListener('visibilitychange',visibility);window.addEventListener('duopause',finish);
       if(media.addEventListener)media.addEventListener('change',preference);else media.addListener(preference);
+      cancelSpin=stop;
       if(media.matches||document.hidden){finish();return;}
       try{
         const spin=await plan(table,prize.id,start,{},live);
         if(!spin||!live()){finish();return;}
         wheelSize=holder.clientWidth;
+        holder.classList.add('dw-spinning');
         const t0=performance.now();
         function show(t){
           if(!live()){finish();return;}
           const elapsed=(t-t0)/1000,s=spin.sample(elapsed);update(s.angle,s.deflection,s.speed);
-          if(s.contact>lastContact){if(t-lastTick>=47){window.DuoAudio?.play('tick');lastTick=t;}lastContact=s.contact;}
+          if(s.contact>lastContact){if(t-lastTick>=47){playSound('tick');lastTick=t;}lastContact=s.contact;}
           if(elapsed<spin.duration)raf=requestAnimationFrame(show);
           else delay=setTimeout(finish,900);
         }
@@ -8632,7 +8670,7 @@ window.DuoWheel=(()=>{
     }};
   }
   if(typeof module!=='undefined' && module.exports)module.exports={geometry,guidePrizes,simulate};
-  return {geometry,rest,plan,tipAngle,mount,preview,themedButton,receiptCase};
+  return {geometry,rest,plan,tipAngle,mount,preview,themedButton,receiptCase,releaseCanvases,playSound};
 })();
 
 ;
@@ -9271,7 +9309,7 @@ window.Extras = (() => {
   const roman=["0","I","II","III","IV","V","VI","VII","VIII","IX","X"];
   const format=IntegralNumbers.exact;
   const avatar=()=>PlayerAvatar.symbol;
-  let panel=null, screen='',sub='stats',confirm=false,spinning=false,spinTimer;
+  let panel=null, screen='',sub='stats',confirm=false,spinning=false,wheelView=null;
   let statsFields=null;
   const labels=['За всё время','Баланс','В этой эпохе','В секунду','Нажатий','Помощников','Эпоха','Исследований','Достижений','Решено заданий','Ошибок','Золотых интегралов','Новых вселенных'];
   function expandStatFormat(field){
@@ -9528,7 +9566,13 @@ window.Extras = (() => {
     };
   }
   function prizeText(p,s){return p.resourceID?(s.resources.find(r=>r.id===p.resourceID)?.name||'Ресурс')+' ×'+format(p.count):'+'+format(p.integrals)+' ∫'}
+  function releaseWheel(){
+    wheelView?.dispose();wheelView=null;
+    const stage=panel?.querySelector('.dw-stage');
+    if(stage)DuoWheel.releaseCanvases(stage);
+  }
   function wheel(){
+    releaseWheel();
     const m=ExtraModel.load(),s=Economy.snapshot(),o=m.receipt?null:ExtraModel.offer();
     document.getElementById('dialog-layer').classList.add('dw-open');
     const closeButton=document.getElementById('close-sheet');
@@ -9541,16 +9585,16 @@ window.Extras = (() => {
       const receipt=document.createElement('div');receipt.className='dw-receipt';
       receipt.innerHTML='<div class="dw-prize"></div><h3>Ваш подарок</h3><strong></strong><button class="ex-button" data-wheel-receipt>Отлично!</button>';
       stage.append(receipt);
-      const prize=receipt.querySelector('.dw-prize'),id=m.receipt.resourceID;
-      DuoWheel.receiptCase(prize);
-      if(id){
-        const i=s.resources.findIndex(r=>r.id===id),img=new Image();img.alt='';img.src=duoArt('art/resource-'+String(i).padStart(2,'0')+'.webp');prize.append(img);
-      }else DuoWheel.themedButton(prize);
       receipt.querySelector('strong').textContent=prizeText(m.receipt,s);
       receipt.querySelector('button').onclick=()=>{
         if(ExtraModel.acknowledge()){App.closeSheet();return;}
         message('Не удалось сохранить подтверждение. Попробуйте ещё раз.');
       };
+      const prize=receipt.querySelector('.dw-prize'),id=m.receipt.resourceID;
+      DuoWheel.receiptCase(prize);
+      if(id){
+        const i=s.resources.findIndex(r=>r.id===id),img=new Image();img.alt='';img.src=duoArt('art/resource-'+String(i).padStart(2,'0')+'.webp');prize.append(img);
+      }else DuoWheel.themedButton(prize);
       return;
     }
     if(!o||!ExtraModel.available(m)){
@@ -9559,7 +9603,7 @@ window.Extras = (() => {
       const retry=document.createElement('button');retry.className='ex-button';retry.textContent='Попробовать ещё раз';retry.onclick=wheel;view.append(retry);return;
     }
     view.classList.add('dw-offer');
-    const wheelView=DuoWheel.mount(stage,o,s,p=>prizeText(p,s));
+    wheelView=DuoWheel.mount(stage,o,s,p=>prizeText(p,s));
     const footer=document.createElement('div');footer.className='dw-controls';view.append(footer);
     const button=document.createElement('button');button.className='ex-button';button.dataset.wheelSpin='';button.textContent='Крутить колесо';footer.append(button);
     button.onclick=()=>{
@@ -9568,19 +9612,25 @@ window.Extras = (() => {
       if(!prize){wheel();const feedback=panel.querySelector('.dw-message');if(feedback){feedback.textContent='Не удалось запустить колесо. Попробуйте ещё раз.';feedback.hidden=false;}return;}
       spinning=true;button.disabled=true;if(closeButton)closeButton.disabled=true;
       button.textContent='Колесо вращается';
-      wheelView.spin(prize,()=>{spinning=false;if(panel?.contains(view)&&screen==='daily'){if(!document.hidden)window.DuoAudio?.play('reward');wheel();}});
+      wheelView.spin(prize,()=>{
+        spinning=false;
+        if(!panel?.contains(view)||screen!=='daily')return;
+        wheel();
+        if(!document.hidden)DuoWheel.playSound('reward');
+      });
     };
   }
   function close(){
     statsFields=null;
     if(screen==='daily'){
+      releaseWheel();
       document.getElementById('dialog-layer').classList.remove('dw-open');
       const b=document.getElementById('close-sheet');if(b){b.disabled=false;b.setAttribute('aria-label','Закрыть');}
     }
     if(screen==='leaderboard')window.Leaderboard.close();
     if(screen==='challenges')window.Quests?.close?.();
     if(screen==='honors')window.Honors?.unmount?.();
-    clearTimeout(spinTimer);panel=null;screen='';spinning=false;confirm=false;
+    panel=null;screen='';spinning=false;confirm=false;
   }
   function render(id,container,args){
     close();panel=container;screen=id;
