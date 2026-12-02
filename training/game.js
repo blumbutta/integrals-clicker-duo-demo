@@ -4103,7 +4103,7 @@ window.ClickFX=(()=>{
       if(y>h)removeDrop(drop);
     }
   }
-  function particle(ambient,across,now,phase=0,keep=false){
+  function particle(ambient,across,now,keep=false){
     if(!h || (ambient && drops.size>=maxDrops))return;
     let slot;
     if(drops.size===maxDrops){
@@ -4121,17 +4121,15 @@ window.ClickFX=(()=>{
     const inset=8*u;
     n.style.left=(ambient?18*u+across*Math.max(1,w-36*u)-width/2:
       inset+across*Math.max(0,w-width-2*inset))+'px';
-    const start=-height-4,travel=h-start+8,drift=rand(-24,24)*u;
+    const start=-height,travel=h-start+8,drift=rand(-24,24)*u;
     n.style.top=(start-boostY)+'px';if(!n.parentNode)rail.append(n);
     const duration=1000*(ambient?rand(7,10):rand(3.8,5.6)),alpha=ambient?.17:.54;
-    const animation=n.animate([{transform:shift(0),opacity:0},{offset:ambient?.05:.025,opacity:alpha},
+    const animation=n.animate([{transform:shift(0),opacity:alpha},
       {offset:.90,opacity:alpha},{transform:'translate3d('+drift+'px,'+travel+'px,0)',opacity:0}],
       {duration,easing:'linear',fill:'both'});
-    // Paid equations are already inside the viewport on their first frame.
-    const age=duration*(ambient?phase:(rand(2,24)*u-start)/travel);
-    if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime-age;
-    else if(age)animation.currentTime=age;
-    const drop={node:n,variant:i,keep,animation,born:now-age,origin:boostY,start,velocity:travel/duration};
+    // Let the viewport reveal the glyph as it crosses the edge under the header.
+    if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime;
+    const drop={node:n,variant:i,keep,animation,born:now,origin:boostY,start,velocity:travel/duration};
     drops.add(drop);animation.onfinish=()=>removeDrop(drop);
   }
   function now(){
@@ -4139,14 +4137,7 @@ window.ClickFX=(()=>{
     return sample!=null && Math.abs(wall-sample)<40?sample:wall;
   }
   function seedRain(){
-    if(reduce.matches||drops.size)return;
-    // Re-enter a populated scene instead of waiting for the first new formula
-    // to travel down from beyond the top edge of the screen.
-    const t=now();
-    for(const phase of [.17,.39,.61,.83]){
-      lane=(lane+.61803398875)%1;
-      particle(true,lane,t,phase);
-    }
+    if(!reduce.matches&&!drops.size)particle(true,nextLane(),now());
   }
   function nextLane(){
     lane=(lane+.61803398875)%1;
@@ -4247,7 +4238,7 @@ window.ClickFX=(()=>{
       prune(t);accelerate();
       // A paid press introduces its own equations immediately. Consecutive
       // presses fill separate lanes while the same track speeds up existing drops.
-      for(let i=0;i<count;i++)particle(false,nextLane(),t,0,i===0);
+      for(let i=0;i<count;i++)particle(false,nextLane(),t,i===0);
     }
   }
   return Object.freeze({init,update,tap,visible,pageEquations});
