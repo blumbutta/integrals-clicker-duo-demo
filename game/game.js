@@ -554,7 +554,8 @@ window.BlackHoleArt = (() => {
   updateDiscoveries();
 
   const clock = () => performance.now();
-  let lastTick = clock(), lastSave = lastTick, lastTap = -Infinity, active = !document.hidden;
+  const tapInterval = 1000/30;
+  let lastTick = clock(), lastSave = lastTick, nextTapAt = -Infinity, active = !document.hidden;
   // The game boots before the coach restores its saved step. A previously
   // frozen balance must stay exact even while launch assets are loading.
   let trainingPaused = Boolean(window.DuoTraining);
@@ -725,10 +726,12 @@ window.BlackHoleArt = (() => {
       get research() { return research.map(researchStatus); }
     };
   }
-  function tap() {
+  function tap(touch = false) {
     const time=clock();
-    if (!active || time-lastTap<1000/30) return 0;
-    lastTap=time;
+    // Two fingers can land in the same frame. Charge both against the same
+    // sustained rate, allowing touch input to borrow one interval.
+    if (!active || time + (touch ? tapInterval : 0) < nextTapAt) return 0;
+    nextTapAt=Math.max(time,nextTapAt)+tapInterval;
     settle();
     const reward = production().clickPower;
     state.clicks = Math.min(Number.MAX_SAFE_INTEGER, state.clicks + 1);
@@ -842,7 +845,7 @@ window.BlackHoleArt = (() => {
     restore(before); return false;
   }
   function pause() { if (active) { settle(); active = false; if (dirty) save(); } }
-  function resume() { if (!active) { lastTick = clock(); lastTap = -Infinity; active = true; } }
+  function resume() { if (!active) { lastTick = clock(); nextTapAt = -Infinity; active = true; } }
   function setTrainingPaused(paused) {
     if (paused === trainingPaused) return;
     // Settle at the boundary under the previous mode. Input still belongs to
@@ -3982,12 +3985,14 @@ window.ClickFX=(()=>{
   const formulae=['∫ x² dx','∫ sin x dx','∫ eˣ dx','∫ f(x) dx','∫₀¹ x dx','∫ cos x dx','∫ dx/x','∫ √x dx'];
   const ringColors=['#ffe38a','#99e8ed','#ffba57','#bfc7ff','#b3f2c4'];
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  const drops=new Set(),rewards=[],rings=[];
+  const previewFrame=window.frameElement;
+  const drops=new Set(),spareDrops=[],rewards=[],rings=[];
+  const maxDrops=45,rapidInterval=300,boostPerTap=.3,decaySeconds=1.4;
   let scene,button,layer,rays,rain,rail,orbits,pageRain;
-  let w=0,h=0,cx=0,cy=0,r=0,u=1,ratio=1,owned=0;
+  let w=0,h=0,cx=0,cy=0,r=0,u=1,ratio=1,owned=0,sceneLeft=0,sceneTop=0,previewScale=1;
   let requested=true,active=false,layout=0,rainTimer=0;
   let lane=Math.random();
-  let last=0,energy=0,boostY=0,boostAnimation;
+  let last=0,lastPress=-Infinity,energy=0,boostY=0,boostAnimation;
 
   function decor(parent,cls,tag='div'){
     const n=document.createElement(tag);n.className=cls;n.setAttribute('aria-hidden','true');parent.append(n);return n;
@@ -4029,6 +4034,14 @@ window.ClickFX=(()=>{
     layout=0;if(!active)return;
     const sr=scene.getBoundingClientRect(),br=(button.closest('.dial')||button).getBoundingClientRect();
     if(!sr.width||!sr.height||!br.width)return;
+    sceneLeft=sr.left;sceneTop=sr.top;
+    if(previewFrame && previewFrame.offsetWidth){
+      const scale=previewFrame.getBoundingClientRect().width/previewFrame.offsetWidth;
+      if(scale>0 && scale!==previewScale){
+        previewScale=scale;
+        scene.style.setProperty('--fx-contact-min-font',16/scale+'px');
+      }
+    }
     const dpr=window.devicePixelRatio||1;
     const nextR=br.width/2,nextX=br.left-sr.left+br.width/2,nextY=br.top-sr.top+br.height/2;
     if(w===sr.width&&h===sr.height&&cx===nextX&&cy===nextY&&nextR===r&&dpr===ratio){seedRain();return;}
@@ -4049,8 +4062,8 @@ window.ClickFX=(()=>{
   function advanceRain(now){
     const dt=last?Math.max(0,(now-last)/1000):0;
     last=now;
-    const decay=Math.exp(-dt/1.4);
-    const extra=.15*1.4*energy*(1-decay);
+    const decay=Math.exp(-dt/decaySeconds);
+    const extra=boostPerTap*decaySeconds*energy*(1-decay);
     boostY+=extra*(h+90*u)/4.7;
     energy*=decay;
   }
@@ -4071,15 +4084,18 @@ window.ClickFX=(()=>{
       }
       boostY=0;
     }
-    const travel=.15*1.4*energy*(h+90*u)/4.7;
+    const travel=boostPerTap*decaySeconds*energy*(h+90*u)/4.7;
     const frames=knots.map(k=>({offset:k.offset,easing:k.easing,transform:shift(boostY+travel*k.distance)}));
     rail.style.transform=shift(boostY+travel);
     boostAnimation?.cancel();
-    boostAnimation=rail.animate(frames,{duration:11200,easing:'linear'});
+    boostAnimation=rail.animate(frames,{duration:8000*decaySeconds,easing:'linear'});
     if(document.timeline?.currentTime!=null)boostAnimation.startTime=document.timeline.currentTime;
   }
+  function retire(drop){
+    drops.delete(drop);drop.animation.onfinish=null;drop.animation.cancel();drop.animation=null;
+  }
   function removeDrop(drop){
-    drops.delete(drop);drop.animation.cancel();drop.node.remove();
+    retire(drop);drop.node.remove();spareDrops.push(drop);
   }
   function prune(now){
     for(const drop of drops){
@@ -4087,24 +4103,35 @@ window.ClickFX=(()=>{
       if(y>h)removeDrop(drop);
     }
   }
-  function particle(ambient,across,now,phase=0){
-    if(!h||drops.size>=45)return;
-    const i=Math.floor(Math.random()*outlines.length);
+  function particle(ambient,across,now,phase=0,keep=false){
+    if(!h || (ambient && drops.size>=maxDrops))return;
+    let slot;
+    if(drops.size===maxDrops){
+      // Recycle the oldest optional equation first. One equation from each
+      // burst can finish crossing the screen even under continuous input.
+      slot=drops.values().next().value;
+      for(const drop of drops){if(!drop.keep){slot=drop;break;}}
+      retire(slot);
+    }else slot=spareDrops.pop();
+    const i=slot?slot.variant:Math.floor(Math.random()*outlines.length);
     const size=(ambient?rand(16,22):rand(19,29))*u;
     const width=outlines[i][0]*size/100,height=outlines[i][1]*size/100;
-    const n=artwork[i].cloneNode();n.className='fx-rain-drop';
+    const n=slot?slot.node:artwork[i].cloneNode();n.className='fx-rain-drop';
     n.style.width=width+'px';n.style.height=height+'px';
-    n.style.left=((18*u)+across*Math.max(1,w-36*u)-width/2)+'px';
+    const inset=8*u;
+    n.style.left=(ambient?18*u+across*Math.max(1,w-36*u)-width/2:
+      inset+across*Math.max(0,w-width-2*inset))+'px';
     const start=-height-4,travel=h-start+8,drift=rand(-24,24)*u;
-    n.style.top=(start-boostY)+'px';rail.append(n);
+    n.style.top=(start-boostY)+'px';if(!n.parentNode)rail.append(n);
     const duration=1000*(ambient?rand(7,10):rand(3.8,5.6)),alpha=ambient?.17:.54;
     const animation=n.animate([{transform:shift(0),opacity:0},{offset:ambient?.05:.025,opacity:alpha},
       {offset:.90,opacity:alpha},{transform:'translate3d('+drift+'px,'+travel+'px,0)',opacity:0}],
       {duration,easing:'linear',fill:'both'});
-    const age=duration*phase;
+    // Paid equations are already inside the viewport on their first frame.
+    const age=duration*(ambient?phase:(rand(2,24)*u-start)/travel);
     if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime-age;
     else if(age)animation.currentTime=age;
-    const drop={node:n,animation,born:now-age,origin:boostY,start,velocity:travel/duration};
+    const drop={node:n,variant:i,keep,animation,born:now-age,origin:boostY,start,velocity:travel/duration};
     drops.add(drop);animation.onfinish=()=>removeDrop(drop);
   }
   function now(){
@@ -4157,6 +4184,7 @@ window.ClickFX=(()=>{
     clearTimeout(rainTimer);rainTimer=0;
     boostAnimation?.cancel();boostAnimation=null;rail.style.transform='';boostY=0;
     for(const drop of drops)removeDrop(drop);
+    spareDrops.length=0;lastPress=-Infinity;
     for(const reward of rewards){clearTimeout(reward.timer);reward.node.remove();}
     rewards.length=0;energy=0;last=active?now():0;
     if(active){rebuildRings(false);relayout();if(!reduce.matches)rainTimer=setTimeout(emitAmbient,1000/.65);}
@@ -4171,7 +4199,10 @@ window.ClickFX=(()=>{
       const path='art/rain/formula-'+i+'.svg';img.src=window.duoArt(path);
       artwork.push(img);
     }
-    if(window.ResizeObserver){const ro=new ResizeObserver(relayout);ro.observe(scene);ro.observe(button);}
+    if(window.ResizeObserver){
+      const ro=new ResizeObserver(relayout);ro.observe(scene);ro.observe(button);
+      if(previewFrame?.parentElement)ro.observe(previewFrame.parentElement);
+    }
     window.addEventListener('resize',relayout);
     document.addEventListener('visibilitychange',visibility);
     if(reduce.addEventListener)reduce.addEventListener('change',visibility);else reduce.addListener(visibility);
@@ -4183,29 +4214,40 @@ window.ClickFX=(()=>{
     const count=Economy.owned('autoclick');
     if(owned!==count){owned=count;if(active)rebuildRings(false);}
   }
-  function showReward(earned){
+  function showReward(point,earned){
     if(rewards.length===10){const old=rewards.shift();clearTimeout(old.timer);old.node.remove();}
     const node=decor(scene,'fx-tap-value','span');
     node.textContent='+'+IntegralNumbers.exact(earned);
-    const offset=reduce.matches?0:rand(-r*.38,r*.38);
-    node.style.left=(cx+offset)+'px';node.style.top=Math.max(0,cy-r*.76)+'px';
+    if(point && Number.isFinite(point.clientX) && Number.isFinite(point.clientY)){
+      const spread=reduce.matches?0:Math.min(16/previewScale,r*.09);
+      const x=point.clientX-sceneLeft+rand(-spread,spread);
+      // Anchor the bottom of the number about one CSS centimetre above the finger.
+      const y=Math.max(4,point.clientY-sceneTop-38/previewScale+rand(-spread/4,spread/4));
+      node.classList.add('fx-contact-value');
+      node.style.left=x+'px';node.style.top=y+'px';
+      node.style.setProperty('--left-limit',(4-x)+'px');
+      node.style.setProperty('--right-limit',(w-4-x)+'px');
+      node.style.setProperty('--top-limit',(4-y)+'px');
+    }else{
+      node.style.left=cx+'px';node.style.top=Math.max(0,cy-r*.76)+'px';
+    }
     const entry={node,timer:0};rewards.push(entry);
     entry.timer=setTimeout(()=>{
       node.remove();const i=rewards.indexOf(entry);if(i>=0)rewards.splice(i,1);
     },820);
   }
-  function tap(event,earned){
+  function tap(point,earned){
     if(!active||!(earned>0))return;
-    if(!w)measure();if(!w)return;
-    showReward(earned);
+    if(!w||layout)measure();if(!w)return;
+    showReward(point,earned);
     if(!reduce.matches){
       const t=now();advanceRain(t);
-      energy=Math.min(22,energy+1);
+      const count=t-lastPress<=rapidInterval?5:1;
+      lastPress=t;energy=Math.min(32,energy+1);
       prune(t);accelerate();
       // A paid press introduces its own equations immediately. Consecutive
       // presses fill separate lanes while the same track speeds up existing drops.
-      const count=energy<3?1:energy<7?2:3;
-      for(let i=0;i<count && drops.size<45;i++)particle(false,nextLane(),t,rand(.018,.04));
+      for(let i=0;i<count;i++)particle(false,nextLane(),t,0,i===0);
     }
   }
   return Object.freeze({init,update,tap,visible,pageEquations});
@@ -8707,14 +8749,14 @@ window.HonorNotices=(()=>{
     if(e.shiftKey&&document.activeElement===nodes[0]){nodes[nodes.length-1].focus();e.preventDefault();}
     else if(!e.shiftKey&&document.activeElement===nodes[nodes.length-1]){nodes[0].focus();e.preventDefault();}
   });
-  function creditPress(e, audible=true){
+  function creditPress(point, audible=true, touch=false){
     if(document.hidden||nativePaused||pageSuspended||sheet||active!=='home'||button.disabled||button.closest('[inert]'))return false;
-    const earned=Economy.tap();
+    const earned=Economy.tap(touch);
     if(!(earned>0))return false;
     if(audible)window.DuoAudio?.play('click');
     const hud=Economy.hud?Economy.hud():Economy.snapshot();
     showHUD(hud);
-    window.ClickFX.tap(e,earned,hud);
+    window.ClickFX.tap(point,earned,hud);
     window.dispatchEvent(new CustomEvent('duotap',{detail:{earned}}));
     return true;
   }
@@ -8732,15 +8774,15 @@ window.HonorNotices=(()=>{
     if(canRepeatPress())creditPress(null,false);
     else stopPresses();
   }
-  function manualPress(e){
+  function manualPress(point, touch=false){
     const takingOver=voicePressTimer!==null;
     if(takingOver)stopPresses();
-    if(creditPress(e) || !takingOver || !canRepeatPress())return;
+    if(creditPress(point,true,touch) || !takingOver || !canRepeatPress())return;
     // A voice tick less than 1/30 s ago can occupy the economy's tap slot.
     // Give this first physical press its own slot even for a long touch.
     handoffTimer=setTimeout(()=>{
       handoffTimer=null;
-      if(canRepeatPress())creditPress(null);
+      if(canRepeatPress())creditPress(point,true,touch);
     },35);
   }
   window.DuoVoice=Object.freeze({run(action,options){
@@ -8781,24 +8823,28 @@ window.HonorNotices=(()=>{
   let handledContact=false;
   if(window.PointerEvent){
     button.addEventListener('pointerdown',e=>{
-      if(e.button!==0)return;
+      if(e.button!==0 || (!e.isPrimary && e.pointerType!=='touch'))return;
       handledContact=true;
-      if(e.isPrimary)manualPress(e);
+      manualPress(e,e.pointerType==='touch');
     },{passive:true});
   }else{
     button.addEventListener('touchstart',e=>{
       handledContact=true;
-      if(e.touches.length===1)manualPress(e);
-    },{passive:true});
+      if(e.cancelable)e.preventDefault();
+      for(const point of Array.from(e.changedTouches)){
+        if(button.contains(point.target))manualPress(point,true);
+      }
+    },{passive:false});
     button.addEventListener('mousedown',e=>{
-      if(e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents)handledContact=false;
+      if(e.button!==0 || e.sourceCapabilities?.firesTouchEvents)return;
+      handledContact=true;
+      manualPress(e);
     });
   }
   button.addEventListener('contextmenu',e=>e.preventDefault());
   button.addEventListener('click',e=>{
     const release=handledContact && (e.detail>0 || !!e.pointerType);
-    handledContact=false;
-    if(!release)manualPress(e);
+    if(!release)manualPress(e.detail>0?e:null);
   });
   function startClock(){
     clearInterval(clock);clock=null;

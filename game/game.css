@@ -645,7 +645,7 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .rs-rest {align-self:flex-end; flex:none; color:var(--gold); background:#091824e0; border-radius:2rem; padding:.125rem .31rem; font:700 .81rem/1.15 var(--system); font-variant-numeric:tabular-nums}
 .rs-bit-note {display:flex; gap:.42rem; align-items:center; color:var(--muted); font:400 .97rem/1.3 var(--system); margin:.9rem .1rem}
 .rs-bit-note svg {width:1rem; height:1rem; flex:none}
-#station .rs-section-title {margin:.2rem 0 .65rem; font-size:1.4rem; line-height:1.18}
+#station .rs-content > .rs-section-title {margin-bottom:max(10px,.65rem); font-size:1.4rem; line-height:1.18}
 .rs-team-total {
   display:grid;grid-template-columns:minmax(0,1fr);gap:.22rem;
   padding:.2rem .1rem .4rem;border-bottom:0;
@@ -710,12 +710,23 @@ i[data-icon] svg { display:block; width:100%; height:100% }
    selected skin stay in the DOM, including while canvas is initializing. */
 .fx-scene{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;contain:strict}
 .apparatus{position:relative;z-index:1}
-.integral{isolation:isolate}
+.integral{isolation:isolate;touch-action:none}
 .integral-flash,.integral-wave{position:absolute;border-radius:50%;pointer-events:none;opacity:0}
 .integral-flash{top:.25rem;right:.25rem;bottom:.25rem;left:.25rem;z-index:2;border:max(1.5px,.10rem) solid #f4cc72}
 .integral-wave{top:-.15rem;right:-.15rem;bottom:-.15rem;left:-.15rem;border:max(1.5px,.10rem) solid #f4cc72}
 .fx-tap-value{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-50%);color:var(--gold);font:700 1.17rem/1.2 var(--serif);text-align:center;max-width:70%;overflow-wrap:anywhere;text-shadow:0 1px 2px #171717,0 -1px 2px #171717;animation:fx-raise .8s ease-out forwards}
 @keyframes fx-raise{from{transform:translate(-50%,-50%);opacity:1}to{transform:translate(-50%,calc(-50% - 2.3rem));opacity:0}}
+.fx-contact-value{
+  --shift-x:clamp(var(--left-limit),-50%,calc(var(--right-limit) - 100%));
+  width:max-content;padding:.05em .26em;border-radius:.28em;color:#ffe4a0;background:rgba(12,26,34,.84);
+  font-size:max(1.17rem,var(--fx-contact-min-font,16px));
+  transform:translate(var(--shift-x),max(var(--top-limit),-100%));animation-name:fx-contact-rise;
+}
+@keyframes fx-contact-rise{
+  from{transform:translate(var(--shift-x),max(var(--top-limit),-100%));opacity:1}
+  35%{opacity:1}
+  to{transform:translate(var(--shift-x),max(var(--top-limit),calc(-100% - 2.3rem)));opacity:0}
+}
 @media(prefers-reduced-motion:reduce){.fx-tap-value{animation:none!important}}
 
 .pg-purchase-gains {position:absolute;top:0;right:0;bottom:0;left:0;z-index:5;overflow:hidden;pointer-events:none}
