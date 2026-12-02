@@ -3987,7 +3987,7 @@ window.ClickFX=(()=>{
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const previewFrame=window.frameElement;
   const drops=new Set(),spareDrops=[],rewards=[],rings=[];
-  const maxDrops=45,rapidInterval=300,boostPerTap=.3,decaySeconds=1.4;
+  const busyRainCount=45,rapidInterval=300,boostPerTap=.3,decaySeconds=1.4;
   let scene,button,layer,rays,rain,rail,orbits,pageRain;
   let w=0,h=0,cx=0,cy=0,r=0,u=1,ratio=1,owned=0,sceneLeft=0,sceneTop=0,previewScale=1;
   let requested=true,active=false,layout=0,rainTimer=0;
@@ -4091,28 +4091,19 @@ window.ClickFX=(()=>{
     boostAnimation=rail.animate(frames,{duration:8000*decaySeconds,easing:'linear'});
     if(document.timeline?.currentTime!=null)boostAnimation.startTime=document.timeline.currentTime;
   }
-  function retire(drop){
-    drops.delete(drop);drop.animation.onfinish=null;drop.animation.cancel();drop.animation=null;
-  }
   function removeDrop(drop){
-    retire(drop);drop.node.remove();spareDrops.push(drop);
+    drops.delete(drop);drop.animation.onfinish=null;drop.animation.cancel();drop.animation=null;
+    drop.node.remove();spareDrops.push(drop);
   }
   function prune(now){
     for(const drop of drops){
       const y=drop.start+(now-drop.born)*drop.velocity+boostY-drop.origin;
-      if(y>h)removeDrop(drop);
+      if(y>h+8*u)removeDrop(drop);
     }
   }
-  function particle(ambient,across,now,keep=false){
-    if(!h || (ambient && drops.size>=maxDrops))return;
-    let slot;
-    if(drops.size===maxDrops){
-      // Recycle the oldest optional equation first. One equation from each
-      // burst can finish crossing the screen even under continuous input.
-      slot=drops.values().next().value;
-      for(const drop of drops){if(!drop.keep){slot=drop;break;}}
-      retire(slot);
-    }else slot=spareDrops.pop();
+  function particle(ambient,across,now,aboveEdge=0){
+    if(!h || (ambient && drops.size>=busyRainCount))return;
+    const slot=spareDrops.pop();
     const i=slot?slot.variant:Math.floor(Math.random()*outlines.length);
     const size=(ambient?rand(16,22):rand(19,29))*u;
     const width=outlines[i][0]*size/100,height=outlines[i][1]*size/100;
@@ -4121,7 +4112,7 @@ window.ClickFX=(()=>{
     const inset=8*u;
     n.style.left=(ambient?18*u+across*Math.max(1,w-36*u)-width/2:
       inset+across*Math.max(0,w-width-2*inset))+'px';
-    const start=-height,travel=h-start+8,drift=rand(-24,24)*u;
+    const start=-height-aboveEdge,travel=h-start+8,drift=rand(-24,24)*u;
     n.style.top=(start-boostY)+'px';if(!n.parentNode)rail.append(n);
     const duration=1000*(ambient?rand(7,10):rand(3.8,5.6)),alpha=ambient?.17:.54;
     const animation=n.animate([{transform:shift(0),opacity:alpha},
@@ -4129,7 +4120,7 @@ window.ClickFX=(()=>{
       {duration,easing:'linear',fill:'both'});
     // Let the viewport reveal the glyph as it crosses the edge under the header.
     if(document.timeline?.currentTime!=null)animation.startTime=document.timeline.currentTime;
-    const drop={node:n,variant:i,keep,animation,born:now,origin:boostY,start,velocity:travel/duration};
+    const drop={node:n,variant:i,animation,born:now,origin:boostY,start,velocity:travel/duration};
     drops.add(drop);animation.onfinish=()=>removeDrop(drop);
   }
   function now(){
@@ -4234,11 +4225,16 @@ window.ClickFX=(()=>{
     if(!reduce.matches){
       const t=now();advanceRain(t);
       const count=t-lastPress<=rapidInterval?5:1;
-      lastPress=t;energy=Math.min(32,energy+1);
-      prune(t);accelerate();
-      // A paid press introduces its own equations immediately. Consecutive
-      // presses fill separate lanes while the same track speeds up existing drops.
-      for(let i=0;i<count;i++)particle(false,nextLane(),t,i===0);
+      lastPress=t;prune(t);
+      // When the screen fills up, speed up the stream so every visible glyph
+      // can pass behind the bottom bar before its node is reused.
+      energy=Math.min(64,energy+(drops.size+count>busyRainCount?count:1));
+      accelerate();
+      // Start the whole burst now. One glyph touches the edge immediately,
+      // while the others approach it from independent heights above the header.
+      const fallSpeed=(1+boostPerTap*energy)*(h+90*u)/4.7;
+      const entrySpread=Math.min(h*.28,fallSpeed*.30);
+      for(let i=0;i<count;i++)particle(false,nextLane(),t,i===0?0:rand(0,entrySpread));
     }
   }
   return Object.freeze({init,update,tap,visible,pageEquations});
@@ -5762,24 +5758,24 @@ window.Guide = (() => {
     {title:'Подарок дня',text:'Со второго дня игры вы можете крутить колесо раз в день. Чем больше сектор, тем выше шанс получить его приз.',art:'wheel'},
     {title:'Достижения и оформления',text:'Награды за достижения выдаются автоматически. Например, за 50 нажатий на интеграл вы получите облик «Меловая доска». Меняйте фон и облик интеграла в разделе «Оформления».',art:'honors'},
     {title:'Новая эпоха',text:'Когда откроете весь научный мир, купите гравитационный реактор и накопите на переход. Затем откройте чёрную дыру в разделе «Ресурсы» и подтвердите начало новой эпохи.',art:'hole'},
-    {title:'Голосовое управление',art:'voice'}
+    {title:'Голосовое управление',text:'На Станции Дуо Макс можно управлять игрой голосом. Для запуска попробуйте сказать «Алиса, открой кликер». Все команды — в профиле на вкладке «Команды Алисы».',art:'voice'}
   ];
   const voiceCommands=[
-    ['запусти приложение Интегралс Кликер','Назовите игру так, как она зарегистрирована на Станции.'],
+    ['открой кликер','Попробуйте также «запусти кликер», «открой интегралы» или «запусти интегралы». Если Станция не узнает игру, скажите «Алиса, запусти приложение» и добавьте название из каталога.'],
     ['кликай за меня','На главном экране игры Алиса нажимает на ∫ раз в полсекунды.'],
     ['хватит кликать','Останавливает нажатия. Можно также коснуться ∫ самостоятельно или перейти в другой раздел.'],
     ['объясни решение','Сначала выберите вариант и нажмите «Подтвердить ответ». Когда появится результат, Алиса сможет разобрать задачу по шагам, даже если вы ошиблись.'],
     ['пропусти обучение','Можно сказать при первом приглашении или во время обучения.'],
     ['закрой игру','Сохраняет прогресс и закрывает игру.']
   ];
-  function appendVoiceHelp(container,introClass=''){
+  function appendVoiceHelp(container){
     const list=tag('dl','gd-command-list');
     for(const [command,meaning] of voiceCommands){
       const row=tag('div');
       row.append(tag('dt','','«Алиса, '+command+'»'),tag('dd','',meaning));
       list.append(row);
     }
-    container.append(tag('p',introClass,'На Станции Дуо Макс можно сказать любую из этих фраз.'),list);
+    container.append(tag('p','','На Станции Дуо Макс можно сказать любую из этих фраз.'),list);
   }
   function tag(name,cls,copy){
     const n=document.createElement(name);if(cls)n.className=cls;if(copy!==undefined)n.textContent=copy;return n;
@@ -5895,11 +5891,8 @@ window.Guide = (() => {
     const slides=pages.map(item=>{
       const slide=tag('section','gd-slide'),copy=tag('div','gd-text');
       slide.setAttribute('aria-hidden','true');
-      copy.append(tag('h3','',item.title));
-      if(item.art==='voice'){
-        slide.classList.add('gd-command-page');
-        appendVoiceHelp(copy,'gd-copy');
-      }else copy.append(tag('p','gd-copy',item.text));
+      copy.append(tag('h3','',item.title),tag('p','gd-copy',item.text));
+      if(item.art==='voice')slide.classList.add('gd-command-page');
       if(item.hint)copy.append(tag('p','gd-tip',item.hint));
       slide.append(copy);body.append(slide);dots.append(tag('i'));return slide;
     });
