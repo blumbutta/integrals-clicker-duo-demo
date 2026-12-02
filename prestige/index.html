@@ -38,7 +38,7 @@ window.addEventListener('hashchange',orient);
 new ResizeObserver(fit).observe(stage);
 function replay() {
   hint.textContent = 'В тестовой игре нажми «Чёрная дыра».';
-  frame.src = 'entry.html?v=0762483ab185';
+  frame.src = 'entry.html?v=17e5217521be';
 }
 window.addEventListener('message', event => {
   if(event.source === frame.contentWindow && event.data === 'prestige-demo-complete') {

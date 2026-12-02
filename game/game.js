@@ -1893,13 +1893,18 @@ window.DuoWorldMap = (() => {
       const [x,y,width,height]=d.rect;
       const targetScale=Math.min((w-2*pad)/width,(availableHeight-2*pad)/height);
       const centerX=x+width/2,visibleMid=focusTitleEnd+availableHeight/2;
-      // A centered edge district can expose the end of the painting on a wide
-      // screen. Feather both sides equally, outside the building's silhouette.
+      // Framing an outer district can expose the edge of the painted atlas.
       const gutter=Math.max(0,w/2-Math.min(centerX,W-centerX)*targetScale);
       const feather=Math.min(w*.06,Math.max(0,(w-width*targetScale)/2-gutter));
       surface.classList.toggle("wm-edge-focus",gutter>1);
       surface.style.setProperty("--wm-gutter",gutter+"px");
       surface.style.setProperty("--wm-feather",feather+"px");
+      if(gutter>1){
+        // Two atlas pixels underlap the terrain to avoid a subpixel seam.
+        const extension=(gutter+1)/targetScale+2,sample=Math.min(extension,32);
+        ground.style.setProperty("--wm-edge-sample",sample+"px");
+        ground.style.setProperty("--wm-edge-reflect",String(-extension/sample));
+      }
       pose(centerX,y+height/2+(h/2-visibleMid)/targetScale,targetScale/fit,animated?375:0);
     }
     function revealStage(index,quality) {
@@ -1932,7 +1937,10 @@ window.DuoWorldMap = (() => {
         const next=picture.image;
         next.className="wm-terrain"+(quality==="preview"?" wm-preview":"");
         next.alt="Карта научного города";next.dataset.stage=String(index);
-        if(next!==terrain){terrain.replaceWith(next);terrain=next;}
+        if(next!==terrain){
+          terrain.replaceWith(next);terrain=next;
+          ground.style.setProperty("--wm-edge-art","url("+JSON.stringify(next.src)+")");
+        }
         revealStage(index,quality);
       }
       function displayReady(){
