@@ -1283,6 +1283,23 @@ i[data-icon] svg { display:block; width:100%; height:100% }
   min-height:max(44px,2.85rem);border-radius:.45rem;font:700 max(16px,1.04rem)/1.2 var(--serif);
 }
 .ex-profile-page .ex-segments button[aria-pressed=true] {color:#ffdc96}
+.ex-profile-page .ex-segments {display:grid;grid-template-columns:1fr 1fr 1.45fr}
+.ex-alice-name {white-space:nowrap}
+.ex-alice-name img {width:max(22px,1.35rem);height:auto;vertical-align:-.31em}
+.ex-profile-page [data-view=voice] .gd-command-list {
+  max-width:none;gap:0;margin-top:.7rem;font:400 max(16px,1.02rem)/1.42 var(--system);
+}
+.ex-profile-page [data-view=voice] .gd-command-list > div {
+  padding:.7rem 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:break-word;
+}
+.ex-profile-page [data-view=voice] dd {color:var(--muted)}
+@media (max-width:420px) {
+  .ex-profile-page .ex-segments {margin-inline:-1.45rem;grid-template-columns:1fr 1fr 1.28fr}
+  #station .ex-profile-page .ex-segments button {padding:.25em;font:650 clamp(14px,4vw,16px)/1.18 var(--system)}
+}
+@media (orientation:landscape) and (min-width:850px) {
+  .ex-profile-page [data-view=voice] .gd-command-list {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:2rem}
+}
 #station .ex-profile-page .ex-stat span {
   font:400 max(16px,1.02rem)/1.26 var(--serif);color:#c3d2d3;
 }
@@ -2025,10 +2042,9 @@ i[data-icon] svg { display:block; width:100%; height:100% }
   background:radial-gradient(ellipse closest-side,#e8c2751c,transparent);
 }
 .gd-art img {display:block; max-width:100%; max-height:100%; object-fit:contain}
-.gd-command-list {margin:0;max-width:42ch;text-align:left;font:400 clamp(16px,2.55vmin,34px)/1.3 var(--system)}
+.gd-command-list {display:grid;gap:.8em;margin:0;max-width:42ch;text-align:left;font:400 clamp(16px,2.55vmin,34px)/1.3 var(--system)}
 .gd-command-list dt {color:var(--gold);font-weight:700}
-.gd-command-list dd {margin:.12em 0 .7em}
-.gd-command-list dd:last-child {margin-bottom:0}
+.gd-command-list dd {margin:.18em 0 0}
 .gd-voice {background:none}
 .gd-voice-pulse {position:relative;display:grid;place-items:center;width:min(55%,calc(var(--art-height)*.56));aspect-ratio:1}
 .gd-voice-pulse img {width:100%;height:100%}

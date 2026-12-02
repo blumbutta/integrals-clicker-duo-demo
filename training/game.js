@@ -5771,12 +5771,25 @@ window.Guide = (() => {
     {title:'Подарок дня',text:'Со второго дня игры вы можете крутить колесо раз в день. Чем больше сектор, тем выше шанс получить его приз.',art:'wheel'},
     {title:'Достижения и оформления',text:'Награды за достижения выдаются автоматически. Например, за 50 нажатий на интеграл вы получите облик «Меловая доска». Меняйте фон и облик интеграла в разделе «Оформления».',art:'honors'},
     {title:'Новая эпоха',text:'Когда откроете весь научный мир, купите гравитационный реактор и накопите на переход. Затем откройте чёрную дыру в разделе «Ресурсы» и подтвердите начало новой эпохи.',art:'hole'},
-    {title:'Голосовое управление',text:'На Дуо Макс начните со слова «Алиса».',art:'voice',commands:[
-      ['Запуск и выход', '«Запусти приложение Integrals Clicker» или «Закрой игру».'],
-      ['Нажатия раз в полсекунды', '«Кликай за меня». Чтобы остановить серию, скажите «Хватит кликать» или нажмите на ∫.'],
-      ['Решение по шагам', 'Выберите вариант и нажмите «Подтвердить ответ». Когда игра покажет результат, скажите «Алиса, объясни решение».']
-    ]}
+    {title:'Голосовое управление',art:'voice'}
   ];
+  const voiceCommands=[
+    ['запусти приложение Интегралс Кликер','Назовите игру так, как она зарегистрирована на Станции.'],
+    ['кликай за меня','На главном экране игры Алиса нажимает на ∫ раз в полсекунды.'],
+    ['хватит кликать','Останавливает нажатия. Можно также коснуться ∫ самостоятельно или перейти в другой раздел.'],
+    ['объясни решение','Сначала выберите вариант и нажмите «Подтвердить ответ». Когда появится результат, Алиса сможет разобрать задачу по шагам, даже если вы ошиблись.'],
+    ['пропусти обучение','Можно сказать при первом приглашении или во время обучения.'],
+    ['закрой игру','Сохраняет прогресс и закрывает игру.']
+  ];
+  function appendVoiceHelp(container,introClass=''){
+    const list=tag('dl','gd-command-list');
+    for(const [command,meaning] of voiceCommands){
+      const row=tag('div');
+      row.append(tag('dt','','«Алиса, '+command+'»'),tag('dd','',meaning));
+      list.append(row);
+    }
+    container.append(tag('p',introClass,'На Станции Дуо Макс можно сказать любую из этих фраз.'),list);
+  }
   function tag(name,cls,copy){
     const n=document.createElement(name);if(cls)n.className=cls;if(copy!==undefined)n.textContent=copy;return n;
   }
@@ -5891,13 +5904,11 @@ window.Guide = (() => {
     const slides=pages.map(item=>{
       const slide=tag('section','gd-slide'),copy=tag('div','gd-text');
       slide.setAttribute('aria-hidden','true');
-      copy.append(tag('h3','',item.title),tag('p','gd-copy',item.text));
-      if(item.commands){
+      copy.append(tag('h3','',item.title));
+      if(item.art==='voice'){
         slide.classList.add('gd-command-page');
-        const commands=tag('dl','gd-command-list');
-        for(const [action,phrase] of item.commands)commands.append(tag('dt','',action),tag('dd','',phrase));
-        copy.append(commands);
-      }
+        appendVoiceHelp(copy,'gd-copy');
+      }else copy.append(tag('p','gd-copy',item.text));
       if(item.hint)copy.append(tag('p','gd-tip',item.hint));
       slide.append(copy);body.append(slide);dots.append(tag('i'));return slide;
     });
@@ -5945,7 +5956,7 @@ window.Guide = (() => {
     };
     show(0);
   }
-  return {render};
+  return {render,appendVoiceHelp};
 })();
 
 ;
@@ -7764,24 +7775,31 @@ window.Extras = (() => {
   }
   window.addEventListener('duorankaccount',updateProfileAccount);
   function profile(){
-    panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments"><button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button></div><div class="ex-inner" data-view="stats" hidden></div><div class="ex-inner" data-view="settings" hidden></div></div>';
+    panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments" role="group" aria-label="Разделы профиля">'+
+      '<button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button>'+
+      '<button data-sub="voice">Команды <span class="ex-alice-name">Алисы <img alt="" draggable="false"></span></button></div>'+
+      '<div class="ex-inner" data-view="stats" hidden></div><div class="ex-inner" data-view="settings" hidden></div>'+
+      '<div class="ex-inner" data-view="voice" hidden><h2>Команды Алисы</h2></div></div>';
+    panel.querySelector('.ex-alice-name img').src=window.duoArt('art/guide/alice.svg');
     const buttons=panel.querySelectorAll('[data-sub]');
-    const statView=panel.querySelector('[data-view="stats"]'),settingsView=panel.querySelector('[data-view="settings"]');
+    const views=panel.querySelectorAll('[data-view]');
+    const statView=panel.querySelector('[data-view="stats"]'),settingsView=panel.querySelector('[data-view="settings"]'),voiceView=panel.querySelector('[data-view="voice"]');
     let fields;
     function select(next){
       sub=next;
       const showStats=sub==='stats';
-      statView.hidden=!showStats;settingsView.hidden=showStats;
+      for(const view of views)view.hidden=view.dataset.view!==sub;
+      panel.scrollTop=0;
       document.getElementById('dialog-layer').classList.toggle('profile-settings-scroll',!showStats);
       for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.sub===sub));
+      statsFields=null;
       if(showStats){
         fields=fields||buildStats(statView);statsFields=fields;
         stats(Economy.snapshot());
-      }else{
-        statsFields=null;
+      }else if(sub==='settings'){
         if(!settingsView.firstChild)buildSettings(settingsView);
         for(const toggle of settingsView.querySelectorAll('[data-preference]'))toggle.checked=DuoAudio.enabled(toggle.dataset.preference);
-      }
+      }else if(!voiceView.querySelector('dl'))Guide.appendVoiceHelp(voiceView);
       updateProfileAvatars();updateProfileAccount();
       window.dispatchEvent(new Event('duocounterview'));
     }
@@ -7972,7 +7990,10 @@ window.Extras = (() => {
   }
   function render(id,container,args){
     close();panel=container;screen=id;
-    if(id==='profile'||id==='settings'){sub=id==='settings'||args?.profileTab==='settings'?'settings':'stats';profile()}
+    if(id==='profile'||id==='settings'){
+      sub=id==='settings'?'settings':['settings','voice'].includes(args?.profileTab)?args.profileTab:'stats';
+      profile();
+    }
     else if(id==='help')Guide.render(panel,()=>App.closeSheet());
     else if(id==='leaderboard')Leaderboard.open(panel,args);
     else if(id==='challenges')Quests.render(panel,typeof args==='string'?args:args?.districtID);
@@ -8689,6 +8710,11 @@ window.HonorNotices=(()=>{
       return;
     }
     const selector='#tabs [data-route],.head-actions button,#close-sheet';
+    // The sheet closes on touch release. Keep a compatibility mousedown from
+    // moving focus to whichever header button is exposed beneath the cross.
+    byId('close-sheet').addEventListener('pointerdown',event=>{
+      if(event.pointerType==='touch' && event.isPrimary && event.cancelable)event.preventDefault();
+    });
     const menuButton=node=>node?.closest?.(selector);
     const slop=10;
     let press=null,claimed=false,release=null;
