@@ -10,6 +10,6 @@ window.duoArt = path => path;
     if (url === path && path === 'art/fonts/LICENSE.txt' && '5e2e94eb3bc8')
       return url + '?v=5e2e94eb3bc8';
     return url === path && (path.startsWith('art/appearance/') || path.startsWith('art/launcher/'))
-      ? url + '?v=fff90b6de047' : url;
+      ? url + '?v=940847b5df04' : url;
   };
 })();
