@@ -4219,7 +4219,7 @@ window.ClickFX=(()=>{
     const node=decor(scene,'fx-tap-value','span');
     node.textContent='+'+IntegralNumbers.exact(earned);
     if(point && Number.isFinite(point.clientX) && Number.isFinite(point.clientY)){
-      const spread=reduce.matches?0:Math.min(16/previewScale,r*.09);
+      const spread=reduce.matches?0:Math.min(40/previewScale,r*.30);
       const x=point.clientX-sceneLeft+rand(-spread,spread);
       // Anchor the bottom of the number about one CSS centimetre above the finger.
       const y=Math.max(4,point.clientY-sceneTop-38/previewScale+rand(-spread/4,spread/4));
