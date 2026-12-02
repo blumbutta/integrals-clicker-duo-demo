@@ -3987,12 +3987,13 @@ window.ClickFX=(()=>{
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const previewFrame=window.frameElement;
   const drops=new Set(),spareDrops=[],rewards=[],rings=[];
-  const busyRainCount=45,rapidInterval=300,boostPerTap=.3,decaySeconds=1.4;
+  const rapidInterval=300,responseSeconds=.9,coastSeconds=2*responseSeconds;
+  const impulsePerTap=.27,maxDrive=3.6;
   let scene,button,layer,rays,rain,rail,orbits,pageRain;
   let w=0,h=0,cx=0,cy=0,r=0,u=1,ratio=1,owned=0,sceneLeft=0,sceneTop=0,previewScale=1;
   let requested=true,active=false,layout=0,rainTimer=0;
   let lane=Math.random();
-  let last=0,lastPress=-Infinity,energy=0,boostY=0,boostAnimation;
+  let last=0,lastPress=-Infinity,drive=0,speed=0,boostY=0,boostAnimation;
 
   function decor(parent,cls,tag='div'){
     const n=document.createElement(tag);n.className=cls;n.setAttribute('aria-hidden','true');parent.append(n);return n;
@@ -4046,10 +4047,10 @@ window.ClickFX=(()=>{
     const nextR=br.width/2,nextX=br.left-sr.left+br.width/2,nextY=br.top-sr.top+br.height/2;
     if(w===sr.width&&h===sr.height&&cx===nextX&&cy===nextY&&nextR===r&&dpr===ratio){seedRain();return;}
     const resized=w && (w!==sr.width||h!==sr.height);
-    if(resized){for(const drop of drops)removeDrop(drop);boostY=0;}
+    if(resized){advanceRain(now());for(const drop of drops)removeDrop(drop);boostY=0;}
     w=sr.width;h=sr.height;cx=nextX;cy=nextY;r=nextR;ratio=dpr;
     u=Math.max(.65,Math.min(w/390,h/510,3.2));
-    if(resized){boostAnimation?.cancel();rail.style.transform='';if(energy>.04)accelerate();}
+    if(resized){boostAnimation?.cancel();rail.style.transform='';if(drive+speed>.001)animateRain();}
     rays.style.left=(cx-256)+'px';rays.style.top=(cy-256)+'px';
     rays.style.setProperty('--fx-reach',Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy))/256);
     orbits.style.left=cx+'px';orbits.style.top=cy+'px';
@@ -4058,24 +4059,28 @@ window.ClickFX=(()=>{
   }
   function relayout(){if(active&&!layout)layout=requestAnimationFrame(measure);}
 
-  // Integrate only the foreground track. Its speed falls off smoothly after a burst.
+  const baseVelocity=()=>(h+90*u)/4.7;
+  // Each press increases the target speed. The actual speed follows it with
+  // inertia, while the target itself decays. These are the exact velocity and
+  // distance for that motion when the coast time is twice the response time.
+  function motionAfter(seconds){
+    const decay=Math.exp(-seconds/coastSeconds),change=1-decay;
+    return {
+      drive:drive*decay,
+      speed:speed*decay*decay+2*drive*decay*change,
+      distance:responseSeconds*(speed*(1-decay*decay)+2*drive*change*change)
+    };
+  }
   function advanceRain(now){
     const dt=last?Math.max(0,(now-last)/1000):0;
     last=now;
-    const decay=Math.exp(-dt/decaySeconds);
-    const extra=boostPerTap*decaySeconds*energy*(1-decay);
-    boostY+=extra*(h+90*u)/4.7;
-    energy*=decay;
+    const next=motionAfter(dt);
+    boostY+=next.distance*baseVelocity();
+    speed=next.speed;drive=next.drive;
   }
   const shift=y=>'translate3d(0,'+y+'px,0)';
-  // The same boost acts on every airborne equation. A single compositor
-  // animation decelerates continuously between taps without retiming the drops.
-  const knots=[0,.5,1,2,3,5,8].map((time,i,times)=>{
-    const dt=(times[i+1]||time+1)-time,f=1-Math.exp(-dt);
-    return {offset:time/8,distance:1-Math.exp(-time),
-      easing:'cubic-bezier(.333333,'+dt/(3*f)+',.666667,'+(1-dt*Math.exp(-dt)/(3*f))+')'};
-  });
-  function accelerate(){
+  const motionTimes=[0,.25,.6,1,1.6,2.4,3.6,5.2,7.5,11,18];
+  function animateRain(){
     // Keep local coordinates near the viewport throughout a long session.
     if(boostY>Math.max(4096,4*h)){
       for(const drop of drops){
@@ -4084,11 +4089,22 @@ window.ClickFX=(()=>{
       }
       boostY=0;
     }
-    const travel=boostPerTap*decaySeconds*energy*(h+90*u)/4.7;
-    const frames=knots.map(k=>({offset:k.offset,easing:k.easing,transform:shift(boostY+travel*k.distance)}));
-    rail.style.transform=shift(boostY+travel);
+    // Match position AND velocity at each keyframe, including the instant a
+    // new press replaces the running compositor animation.
+    const unit=baseVelocity(),duration=motionTimes[motionTimes.length-1];
+    const samples=motionTimes.map(motionAfter);
+    const frames=samples.map((sample,i)=>{
+      const frame={offset:motionTimes[i]/duration,transform:shift(boostY+unit*sample.distance)};
+      const next=samples[i+1];
+      if(next && next.distance>sample.distance){
+        const slope=(motionTimes[i+1]-motionTimes[i])/(3*(next.distance-sample.distance));
+        frame.easing='cubic-bezier(.333333,'+(sample.speed*slope)+',.666667,'+(1-next.speed*slope)+')';
+      }
+      return frame;
+    });
+    rail.style.transform=shift(boostY+unit*responseSeconds*(speed+2*drive));
     boostAnimation?.cancel();
-    boostAnimation=rail.animate(frames,{duration:8000*decaySeconds,easing:'linear'});
+    boostAnimation=rail.animate(frames,{duration:duration*1000,easing:'linear'});
     if(document.timeline?.currentTime!=null)boostAnimation.startTime=document.timeline.currentTime;
   }
   function removeDrop(drop){
@@ -4102,7 +4118,7 @@ window.ClickFX=(()=>{
     }
   }
   function particle(ambient,across,now,aboveEdge=0){
-    if(!h || (ambient && drops.size>=busyRainCount))return;
+    if(!h)return;
     const slot=spareDrops.pop();
     const i=slot?slot.variant:Math.floor(Math.random()*outlines.length);
     const size=(ambient?rand(16,22):rand(19,29))*u;
@@ -4168,7 +4184,7 @@ window.ClickFX=(()=>{
     for(const drop of drops)removeDrop(drop);
     spareDrops.length=0;lastPress=-Infinity;
     for(const reward of rewards){clearTimeout(reward.timer);reward.node.remove();}
-    rewards.length=0;energy=0;last=active?now():0;
+    rewards.length=0;drive=0;speed=0;last=active?now():0;
     if(active){rebuildRings(false);relayout();if(!reduce.matches)rainTimer=setTimeout(emitAmbient,1000/.65);}
   }
   function init(options){
@@ -4224,15 +4240,13 @@ window.ClickFX=(()=>{
     showReward(point,earned);
     if(!reduce.matches){
       const t=now();advanceRain(t);
-      const count=t-lastPress<=rapidInterval?5:1;
+      const count=t-lastPress<=rapidInterval?5+Math.floor(drive):1;
       lastPress=t;prune(t);
-      // When the screen fills up, speed up the stream so every visible glyph
-      // can pass behind the bottom bar before its node is reused.
-      energy=Math.min(64,energy+(drops.size+count>busyRainCount?count:1));
-      accelerate();
+      drive=Math.min(maxDrive,drive+impulsePerTap);
+      animateRain();
       // Start the whole burst now. One glyph touches the edge immediately,
       // while the others approach it from independent heights above the header.
-      const fallSpeed=(1+boostPerTap*energy)*(h+90*u)/4.7;
+      const fallSpeed=(1+speed)*baseVelocity();
       const entrySpread=Math.min(h*.28,fallSpeed*.30);
       for(let i=0;i<count;i++)particle(false,nextLane(),t,i===0?0:rand(0,entrySpread));
     }

@@ -93,7 +93,7 @@
     <button id="exit-confirm" type="button">Выйти</button>
   </div>
 </dialog>
-<template id="game-modules"><script defer src="game.js?v=5436a9aac630"></script></template>
+<template id="game-modules"><script defer src="game.js?v=8d055c0e0ad0"></script></template>
 <script id="new-game-training">// Select modules before launch.js opens the ordinary game's inert template.
 (() => {
   "use strict";
@@ -171,7 +171,7 @@ if (!window.DuoTraining) return;
 
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet"; sheet.href = "../training/training-view.css?v=dd58390b64e8"; document.head.append(sheet);
-  const scripts = ["../training/game.js?v=73c102eee257", "../training/training-view.js?v=c7ef878d3d89", "../training/training.js?v=4fed09b30543"].map(src => {
+  const scripts = ["../training/game.js?v=230e964fb7d8", "../training/training-view.js?v=c7ef878d3d89", "../training/training.js?v=4fed09b30543"].map(src => {
     const script = document.createElement("script");
     script.defer = true; script.src = src;
     return script;
