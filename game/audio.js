@@ -6,15 +6,14 @@ window.DuoAudio = (() => {
   const effects=['click','purchase','tick','golden','correct','loss','reward','achievement','miss','prestigeOpen'];
   const known=new Set([...effects,'world-charge','world-infall','world-launch','world-birth']);
   const notices=new Set(['golden','reward','miss','correct','loss','achievement','prestigeOpen']);
-  const vibration={click:8,purchase:16,golden:[18,38,30],correct:15,loss:35,reward:[12,40,22],achievement:[12,40,22],'world-birth':32};
-  const prefs={music:true,sound:true,haptics:true};
-  const storageKeys={music:'integrals.duo.music',sound:'integrals.duo.effects',haptics:'integrals.duo.haptics'};
+  const prefs={music:true,sound:true};
+  const storageKeys={music:'integrals.duo.music',sound:'integrals.duo.effects'};
   try {
     // Older versions used a single switch for the soundtrack and all effects.
     const previous=localStorage.getItem('integrals.duo.sound');
     for(const key of Object.keys(prefs)){
       const saved=localStorage.getItem(storageKeys[key]);
-      prefs[key]=(saved ?? (key==='haptics'?null:previous))!=='off';
+      prefs[key]=(saved ?? previous)!=='off';
     }
   } catch (_) {}
   let context=null,music=null,gain=null,musicLoading=false,started=false,calledResume=null,calledSuspend=null,priority=null;
@@ -239,10 +238,6 @@ window.DuoAudio = (() => {
     if(!(key in prefs))return;
     prefs[key]=Boolean(value);
     try{localStorage.setItem(storageKeys[key],prefs[key]?'on':'off');}catch(_){}
-    if(key==='haptics'){
-      if(!value && navigator.vibrate)navigator.vibrate(0);
-      return;
-    }
     if(key==='music' && !value)pauseMusic();
     if(key==='sound'){
       if(!value){
@@ -255,9 +250,6 @@ window.DuoAudio = (() => {
   }
   function play(name){
     if(!known.has(name)||!foreground||document.hidden)return;
-    if(prefs.haptics && navigator.vibrate && vibration[name]){
-      try{navigator.vibrate(vibration[name]);}catch(_){}
-    }
     begin();
     if(!prefs.sound||!active()||!context)return;
     if(name.startsWith('world-')){playCue(name);return;}

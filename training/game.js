@@ -7866,7 +7866,7 @@ window.Extras = (() => {
       });
       updateProfileAvatars();
     };
-    [['music','Музыка'],['sound','Звуковые эффекты'],['haptics','Отклик на касания']].forEach(([key,name])=>{
+    [['music','Музыка'],['sound','Звуковые эффекты']].forEach(([key,name])=>{
       const label=document.createElement('label');label.textContent=name;
       const input=document.createElement('input');
       input.type='checkbox';input.dataset.preference=key;input.setAttribute('role','switch');
