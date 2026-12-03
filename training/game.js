@@ -8,7 +8,7 @@ window.ProgressReset=(()=>{
   let store,generation=null,frozen=false,stage=0,dialog,title,description,cancel,action,error,trigger;
   try{store=window.localStorage;generation=store.getItem(journal);}catch(_){}
   function stale(){
-    if(frozen)return true;
+    if(frozen || window.CloudParty?.stale())return true;
     try{return !!store && store.getItem(journal)!==generation;}catch(_){return false;}
   }
   function cleanFallback(){
@@ -25,8 +25,10 @@ window.ProgressReset=(()=>{
   }
   function finish(pending){
     frozen=true;
+    if(window.CloudParty && !window.CloudParty.resetLocal(pending))throw Error('Unable to reset the active party');
     window.Leaderboard?.resetLocalSession();
     for(const key of ownedKeys){
+      if(window.CloudParty?.manages(key))continue;
       store.removeItem(key);
       if(store.getItem(key)!==null)throw Error('Unable to remove game key');
     }
@@ -71,7 +73,7 @@ window.ProgressReset=(()=>{
     stage=next;
     dialog.dataset.stage=String(next);error.hidden=true;action.disabled=false;cancel.hidden=false;
     title.textContent=next===1?'Начать новую партию?':'Сбросить весь прогресс?';
-    description.textContent=next===1?'На этом устройстве сбросятся баланс и номер эпохи. Исчезнут ресурсы, жители, задания и достижения.':'Партия и настройки будут удалены без возможности восстановления. Игра начнётся с нуля и снова покажет обучение.';
+    description.textContent=next===1?'С этого устройства будет удалена текущая партия: баланс, ресурсы, задания и достижения.':'Настройки устройства сбросятся. После выхода из аккаунта откроется гостевая партия. Сохранение в аккаунте и партии других игроков останутся доступны.';
     cancel.textContent=next===1?'Оставить партию':'Отмена';
     action.textContent=next===1?'Продолжить':'Сбросить навсегда';
     if(!dialog.open)dialog.showModal();
@@ -80,7 +82,7 @@ window.ProgressReset=(()=>{
   function prepareDialog(){
     if(dialog)return;
     dialog=document.createElement('dialog');dialog.className='progress-reset-dialog';dialog.setAttribute('aria-labelledby','reset-title');dialog.setAttribute('aria-describedby','reset-description reset-board');
-    dialog.innerHTML='<h2 id="reset-title"></h2><p id="reset-description"></p><p id="reset-board">На этом устройстве произойдёт выход из рейтинга. Публичный рекорд сохранится. Чтобы удалить и рекорд, сначала открой в настройках «Какие данные видны в рейтинге?».</p><p class="reset-error" role="alert" hidden></p><div class="exit-actions"><button type="button" data-reset="cancel"></button><button type="button" data-reset="confirm"></button></div>';
+    dialog.innerHTML='<h2 id="reset-title"></h2><p id="reset-description"></p><p id="reset-board">Публичный рекорд сохранится. Запись в рейтинге и облачную партию можно удалить в настройках профиля.</p><p class="reset-error" role="alert" hidden></p><div class="exit-actions"><button type="button" data-reset="cancel"></button><button type="button" data-reset="confirm"></button></div>';
     document.body.append(dialog);
     title=dialog.querySelector('h2');description=dialog.querySelector('#reset-description');error=dialog.querySelector('.reset-error');
     cancel=dialog.querySelector('[data-reset=cancel]');action=dialog.querySelector('[data-reset=confirm]');
@@ -7099,10 +7101,12 @@ window.Leaderboard=(()=>{
   const verificationURLs=new Set(['https://oauth.yandex.ru/device','https://oauth.yandex.com/device']);
   const key='integrals.duomax.leaderboard.v1',refreshInterval=10000;
   const pendingKey=key+'.pending',resetKey='integrals.duomax.reset-generation.v1';
-  const paths={list:'/v2/leaderboard',device:'/v1/auth/device',poll:'/v1/auth/poll',score:'/v2/score',logout:'/v1/logout',remove:'/v1/me'};
+  const paths={list:'/v2/leaderboard',device:'/v1/auth/device',poll:'/v1/auth/poll',score:'/v2/score',save:'/v2/save',logout:'/v1/logout',remove:'/v2/me'};
   const methods={[paths.list]:'GET',[paths.device]:'POST',[paths.poll]:'POST',[paths.score]:'POST',[paths.logout]:'POST',[paths.remove]:'DELETE'};
   const tokenOK=s=>typeof s==='string' && s.length>=16 && s.length<=512 && /^[A-Za-z0-9._~-]+$/.test(s);
   const scoreOK=s=>typeof s==='string' && /^(?:0|[1-9]\d{0,249}|10{250})$/.test(s);
+  const ownerOK=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s);
+  const practice=/\/(?:training|prestige)\/entry\.html$/.test(location.pathname);
   function restore(){
     try{
       const saved=localStorage.getItem(key);
@@ -7147,12 +7151,28 @@ window.Leaderboard=(()=>{
   }
   let pollTimer=0,refreshTimer=0,busy=false,message='',consented=false;
   let accountRequests=0,removingToken=null;
+  let cloud=null,choice=null,action=null,switching=false,signingOut=false;
+  // Another tab can acknowledge a newer revision while this page still has
+  // the previous game in memory. Only this page's acknowledgements advance its base.
+  const bases=new Map();
+  const initialOwner=window.CloudParty?.owner();
+  if(initialOwner)bases.set(initialOwner,CloudParty.synced(initialOwner));
+  let cloudInfo={state:session?'checking':'guest',text:session?'Проверяем сохранение аккаунта.':'Партия хранится на этом устройстве.'};
+  function cloudStatus(state,text){
+    if(cloudInfo.state===state&&cloudInfo.text===text)return;
+    cloudInfo={state,text};
+    window.dispatchEvent(new Event('duocloudstatus'));
+  }
   function displayName(s){
     return typeof s?.name==='string'&&s.name.length<=100?s.name:'';
   }
   function updateSession(s){
-    const changed=s?.token!==session?.token || displayName(s)!==displayName(session);
+    const tokenChanged=s?.token!==session?.token,changed=tokenChanged||displayName(s)!==displayName(session);
     session=s;
+    if(tokenChanged){
+      cloud=null;choice=null;action=null;
+      cloudStatus(s?'checking':'guest',s?'Проверяем сохранение аккаунта.':'Партия хранится на этом устройстве.');
+    }
     if(changed)window.dispatchEvent?.(new Event('duorankaccount'));
   }
   function persist(s){
@@ -7161,17 +7181,17 @@ window.Leaderboard=(()=>{
     try{if(s)localStorage.setItem(key,JSON.stringify(s));else localStorage.removeItem(key);}catch{}
   }
   function foreground(){
-    return !document.hidden && !nativePaused && !pageHidden && !window.ProgressReset?.stale()
+    return !document.hidden && !nativePaused && !pageHidden && !window.ProgressReset?.stale() && !window.CloudParty?.stale?.()
       && (consented||!window.DuoTraining||window.DuoTraining.currentStep?.()==='done');
   }
   const visible=()=>Boolean(host?.isConnected)&&foreground();
-  const canSync=()=>foreground()&&(!session||session.token!==removingToken)&&(visible()||session?.autoPublish===true);
+  const canSync=()=>!switching&&foreground()&&(!session||session.token!==removingToken)&&(visible()||session?.autoPublish===true);
   const online=()=>navigator.onLine!==false;
   const current=id=>id===generation && visible();
   class RequestError extends Error{constructor(status,body={}){super('Leaderboard request failed');this.status=status;this.data=body;}}
   function unpack(status,text,path){
     let data;
-    if(typeof text==='string' && text.length<=65536){try{data=JSON.parse(text);}catch{}}
+    if(typeof text==='string' && text.length<=(path===paths.save?1153434:65536)){try{data=JSON.parse(text);}catch{}}
     if(!Number.isInteger(status)||status<200||status>=300)throw new RequestError(status,data||{});
     if(!data || typeof data!=='object' || (path===paths.score && !ownOK(data.me)) || (path===paths.list && !listOK(data))){
       throw new RequestError(status,{error:'invalid_response'});
@@ -7195,20 +7215,20 @@ window.Leaderboard=(()=>{
   }
   async function request(path,base,token='',body=null){
     const accountRequest=path===paths.logout||path===paths.remove;
-    const allowed=accountRequest?foreground():path===paths.score?canSync():visible();
-    if(base!==apiOrigin || !online() || !allowed)throw new RequestError(0);
+    const allowed=accountRequest?foreground():(path===paths.score||path===paths.save)?canSync():visible();
+    if(practice || base!==apiOrigin || !online() || !allowed)throw new RequestError(0);
     const payload=body===null?'':JSON.stringify(body);
-    if(window.DuoRank)return nativeCall(id=>window.DuoRank.request(id,path,payload,token,base),path===paths.poll?24000:18000,path);
+    if(window.DuoRank)return nativeCall(id=>window.DuoRank.request(id,path,payload,token,base),path===paths.poll||path===paths.save?24000:18000,path);
     const headers={Accept:'application/json'};
     if(token)headers.Authorization='Bearer '+token;
     if(payload)headers['Content-Type']='application/json';
     // A successful poll can include both the token exchange and a profile lookup.
     const authRequest=path===paths.device||path===paths.poll;
-    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),authRequest?16000:5500);
+    const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),authRequest||path===paths.save?16000:5500);
     if(!accountRequest)controllers.add(ctrl);
     try{
       const response=await fetch(apiOrigin+path,{
-        method:methods[path],headers,body:payload||undefined,signal:ctrl.signal,
+        method:path===paths.save?(payload?'PUT':'GET'):methods[path],headers,body:payload||undefined,signal:ctrl.signal,
         credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error'
       });
       return unpack(response.status,await response.text(),path);
@@ -7298,9 +7318,13 @@ window.Leaderboard=(()=>{
   function info(root,copy){const p=el('p','lb-notice',copy);p.setAttribute('role','status');root.append(p);}
   function guest(root){
     const content=el('section','lb-connect'),intro=el('div','lb-intro');
+    if(practice){
+      intro.append(el('h3','','Учебная партия'),el('p','','Чтобы сохранить свою партию в аккаунте и участвовать в рейтинге, откройте основную игру.'));
+      content.append(intro);root.append(content);return;
+    }
     intro.append(el('h3','','Ваше место среди игроков'),
       el('p','','Подключите Яндекс ID, чтобы участвовать в рейтинге. Во время игры результат обновляется примерно раз в 10 секунд, если есть интернет.'));
-    const privacy=el('p','lb-privacy','Яндекс передаёт игре ваше имя и ID для привязки аккаунта. Другие игроки увидят имя, игровой значок, вселенную, эпоху и сумму заработанных интегралов.');
+    const privacy=el('p','lb-privacy','Партия сохраняется в вашем аккаунте. Другие игроки видят в рейтинге имя, игровой значок, вселенную, эпоху и сумму заработанных интегралов.');
     content.append(intro);
     if(message)info(content,message);
     if(!flow){content.append(button('Подключить Яндекс ID',begin,'lb-primary'),privacy);root.append(content);return;}
@@ -7311,7 +7335,7 @@ window.Leaderboard=(()=>{
     }
     const qr=el('img','lb-qr'),instructions=el('div','lb-instructions'),actions=el('div','lb-device-actions');
     qr.src=window.duoArt('art/guide/yandex-device-'+(flow.url.includes('.ru/')?'ru':'com')+'.png');
-    qr.alt='QR-код страницы входа Яндекс ID';qr.draggable=false;
+    qr.alt='QR-код страницы входа Яндекс ID';qr.draggable=false;card.append(qr);
     instructions.append(el('p','',window.DuoRank?'Откройте Яндекс на Станции или отсканируйте QR-код телефоном.':'Откройте Яндекс здесь или отсканируйте QR-код телефоном.'),
       el('p','','На странице '+flow.url.slice(8)+' введите код'),el('strong','lb-code',flow.code));
     if(!window.DuoRank)instructions.append(el('p','','После подтверждения вернитесь в эту вкладку игры. Рейтинг откроется автоматически.'));
@@ -7319,13 +7343,64 @@ window.Leaderboard=(()=>{
     else{const a=el('a','lb-button lb-primary','Открыть Яндекс');a.href=flow.url;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}
     actions.append(button('Отменить вход',cancelLogin));instructions.append(actions);
     if(flow.externalError)info(instructions,'Браузер Станции недоступен. Откройте страницу на телефоне.');
-    card.append(qr,instructions);content.append(card,privacy);root.append(content);
+    card.append(instructions);content.append(card,privacy);root.append(content);
+  }
+  function partyCard(label,doc){
+    const card=el('section','lb-party'),summary=doc && CloudParty.summary(doc);
+    card.append(el('h4','',label));
+    if(!summary){card.append(el('p','','Новая партия · 0 ∫'));return card;}
+    const date=new Date(summary.updatedAt);
+    const when=summary.updatedAt && Number.isFinite(date.getTime())
+      ? date.toLocaleString('ru-RU',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : 'Дата неизвестна';
+    card.append(el('small','',when),el('p','','Эпоха '+(roman[summary.prestige]||'0')+' · Баланс '+IntegralNumbers.exact(summary.balance)+' ∫'));
+    return card;
+  }
+  function chooseParty(option){
+    if(!choice||busy||signingOut)return;
+    if(choice.alternative && option==='remote'){choice=null;paint();return;}
+    action={option,owner:cloud.owner,revision:cloud.revision,
+      alternative:choice.alternative?CloudParty.stamp(choice.local):null};choice=null;
+    refresh();
+  }
+  function partyChoice(root){
+    const wrap=el('section','lb-connect lb-save-choice'),who=displayName(session);
+    const remote=cloud.save,local=choice.local;
+    wrap.append(el('h3','',remote?'Какую партию продолжить?':'Сохранить партию в аккаунте?'));
+    wrap.append(el('p','',remote?'Выбранная партия будет доступна на устройствах с этим Яндекс ID.':
+      'В аккаунте '+(who?'«'+who+'» ':'')+'пока нет облачной партии.'));
+    if(!remote && cloud.me)wrap.append(el('p','lb-privacy','В рейтинге остался ваш прежний результат. Для продолжения той партии нужен её игровой файл на старом устройстве.'));
+    const cards=el('div','lb-party-options');
+    const putOption=(doc,label,actionText,option)=>{
+      const card=partyCard(label,doc),control=button(actionText,()=>chooseParty(option),'lb-primary');
+      control.disabled=busy;card.append(control);cards.append(card);
+    };
+    if(remote)putOption(remote,'В аккаунте'+(who?' «'+who+'»':''),'Продолжить из облака','remote');
+    putOption(local,choice.alternative?'Резервная копия':local?'На этом устройстве':'Для этого аккаунта',
+      choice.alternative?'Восстановить эту копию':local?'Сохранить эту партию в аккаунте':'Начать новую партию',choice.alternative?'alternative':'local');
+    wrap.append(cards);
+    if(remote)wrap.append(el('p','lb-privacy','Если выбрать партию с устройства, она заменит текущее облачное сохранение.'));
+    root.append(wrap);
+  }
+  function showBackups(root){
+    const docs=CloudParty.alternatives(cloud.owner);
+    if(!docs.length)return;
+    const group=el('details','lb-backups');
+    group.open=!!host?.querySelector('.lb-backups[open]');
+    group.append(el('summary','','Резервные копии партии'));
+    for(const doc of docs){
+      const card=partyCard('Сохранённая копия',doc);
+      card.append(button('Сравнить с текущей партией',()=>{choice={local:doc,alternative:true};paint();}));
+      group.append(card);
+    }
+    root.append(group);
   }
   function paint(){
     if(!host)return;
     const root=el('section','lb-page');
     if(!session)guest(root);
     else{
+      if(choice)partyChoice(root);
+      else if(!busy && cloud?.owner && cloudInfo.state==='synced')showBackups(root);
       if(me)root.append(personalCard(me));
       if(entries){
         const top=el('section','lb-top');
@@ -7336,7 +7411,7 @@ window.Leaderboard=(()=>{
         root.append(top);
       }
       if(message)info(root,message);
-      else if(!entries)info(root,'Загружаем рейтинг…');
+      else if(!entries&&!choice)info(root,'Загружаем данные аккаунта…');
       if(message && !busy)root.append(button('Попробовать снова',()=>refresh()));
     }
     // Keep an exact score open while the server refreshes the table.
@@ -7435,24 +7510,159 @@ window.Leaderboard=(()=>{
       persist({...session,name:row.name,revision:row.revision,stamp:null,blocked});
     }
   }
+  function localSaveError(){
+    return new RequestError(0,{error:'local_save'});
+  }
+  function switchParty(owner,doc,receipt){
+    if(!CloudParty.activate(owner,doc,receipt))throw localSaveError();
+    switching=true;
+    return false;
+  }
+  function rememberRevision(owner,revision,stamp){
+    if(!CloudParty.markSynced(owner,revision,stamp)){cloud=null;throw localSaveError();}
+    bases.set(owner,{revision,stamp});
+  }
+  async function getCloud(saved,valid){
+    const remote=await request(paths.save,saved.origin,saved.token);
+    if(!valid())return;
+    if(!ownerOK(remote.owner)||!Number.isSafeInteger(remote.revision)||remote.revision<0 ||
+        (remote.revision===0?remote.save!==null:!CloudParty.valid(remote.save)) ||
+        !(remote.me===null||ownOK(remote.me)))throw new RequestError(200,{error:'invalid_response'});
+    const receipt=remote.save && session.pendingUpload;
+    if(receipt?.owner===remote.owner && receipt.base+1===remote.revision && receipt.stamp===CloudParty.stamp(remote.save))
+      rememberRevision(remote.owner,remote.revision,receipt.stamp);
+    cloud={...remote,readAt:Date.now()};
+    persist({...session,name:displayName(remote)||displayName(session),owner:remote.owner,pendingUpload:null});
+    me=remote.me;
+  }
+  async function upload(doc,saved,valid){
+    const {owner,revision}=cloud,stamp=CloudParty.stamp(doc);
+    persist({...session,pendingUpload:{owner,base:revision,stamp}});
+    let response;
+    try{
+      response=await request(paths.save,saved.origin,saved.token,{owner,revision,save:doc});
+    }catch(error){
+      if(valid()){
+        cloud=null;choice=null;action=null;
+        if(error.status===409 && error.data?.error==='save_conflict'){
+          prestigePending=true;
+          cloudStatus('checking','Проверяем партию, сохранённую на другом устройстве.');
+          return false;
+        }
+      }
+      throw error;
+    }
+    if(!valid())return false;
+    if(response.owner!==owner || !Number.isSafeInteger(response.revision) || response.revision<Math.max(1,revision))
+      throw new RequestError(200,{error:'invalid_response'});
+    // Keep a receipt before acknowledging the upload locally: a retry can
+    // recognize an accepted PUT even if the connection broke after commit.
+    rememberRevision(owner,response.revision,stamp);
+    cloud={...cloud,revision:response.revision,save:doc,readAt:Date.now()};
+    persist({...session,pendingUpload:null,startFresh:false});
+    return true;
+  }
+  function askParty(local,alternative=false){
+    choice={local,alternative};
+    cloudStatus('choice',cloud.save?'Выберите партию для продолжения.':'Подтвердите сохранение партии в аккаунте.');
+    return false;
+  }
+  async function syncParty(saved,valid){
+    if(!window.CloudParty || practice)throw localSaveError();
+    if(!cloud || action || (!choice && Date.now()-cloud.readAt>=60000))await getCloud(saved,valid);
+    if(!valid() || !cloud)return false;
+    const {owner,save:remote,revision}=cloud,active=CloudParty.owner();
+    // A foreign active party is never a candidate for another account.
+    const owned=active===owner;
+    const pick=action;
+    if(!pick && choice?.alternative)return false;
+    const here=owned || !active?CloudParty.snapshot():null;
+    if((owned||!active)&&!CloudParty.valid(here))throw localSaveError();
+    const guestProgress=!active && here && CloudParty.summary(here).hasProgress;
+    // A signed-out device may have an empty guest board AND a newer offline
+    // slot for the returning account. Resume that slot before comparing saves.
+    const slot=!owned&&!guestProgress?CloudParty.stored(owner):null;
+    const local=pick?.option==='alternative'?CloudParty.alternative(owner,pick.alternative):slot||here;
+    if(pick?.option==='alternative' && !local)throw localSaveError();
+    if(pick && (pick.owner!==owner||pick.revision!==revision)){
+      action=null;message='Облачная партия изменилась. Сравните сохранения ещё раз.';
+      return askParty(local,pick.option==='alternative');
+    }
+    const localStamp=local && CloudParty.stamp(local),remoteStamp=remote && CloudParty.stamp(remote);
+    if(!bases.has(owner))bases.set(owner,CloudParty.synced(owner));
+    const receipt=bases.get(owner);
+    if(!pick){
+      if(remote){
+        if(!owned && guestProgress && localStamp!==remoteStamp)return askParty(local);
+        const remoteChanged=!receipt || receipt.revision!==revision;
+        const localChanged=local && (!receipt || receipt.stamp!==localStamp);
+        if(!local || (!owned&&!slot&&!guestProgress) || (remoteChanged&&!localChanged)){
+          return switchParty(owner,remote,{revision,stamp:remoteStamp});
+        }
+        if(localStamp===remoteStamp){
+          if(receipt?.stamp!==remoteStamp || receipt.revision!==revision)rememberRevision(owner,revision,remoteStamp);
+        }else if(remoteChanged){
+          return askParty(local);
+        }
+      }else if(!(owned && session.startFresh)){
+        return askParty(local);
+      }
+    }
+    if(pick?.option==='remote'){
+      return switchParty(owner,remote,{revision,stamp:remoteStamp});
+    }
+    if(pick?.option==='local' && !remote && receipt){
+      if(!CloudParty.forgetSync(owner,receipt.revision))throw localSaveError();
+      bases.set(owner,null);
+    }
+    if(!local){
+      persist({...session,startFresh:true});
+      return switchParty(owner,null);
+    }
+    if(pick?.option==='alternative'){
+      if(!await upload(local,saved,valid))return false;
+      return switchParty(owner,local);
+    }
+    if(pick && remote && localStamp!==remoteStamp && !CloudParty.rememberAlternative(owner,remote))throw localSaveError();
+    if(slot)return switchPartyAfterSelection(owner,local,remote,pick,saved,valid);
+    if(!owned && !CloudParty.claim(owner))throw localSaveError();
+    if(localStamp!==remoteStamp && !await upload(local,saved,valid))return false;
+    if(!valid())return false;
+    choice=null;action=null;
+    cloudStatus('synced','Партия сохраняется в вашем Яндекс ID.');
+    return true;
+  }
+  async function switchPartyAfterSelection(owner,local,remote,pick,saved,valid){
+    // The local alternative here is this account's archived slot, never the
+    // foreign party currently displayed. Confirm its revision before loading it.
+    if(pick?.option==='local' && (!remote || CloudParty.stamp(local)!==CloudParty.stamp(remote))){
+      if(!await upload(local,saved,valid))return false;
+    }
+    return switchParty(owner,local);
+  }
   async function refresh(){
-    if(!session||busy||!canSync())return;
+    if(!session||busy||signingOut||!canSync())return;
     if(!online()){
+      cloudStatus('offline','Нет интернета. Партия сохраняется на этом устройстве.');
       message=diagnostic('Рейтинг обновится, когда появится интернет.','SYNC','OFFLINE');
       if(visible())paint();
       timer();return;
     }
-    const id=generation,saved=session,progress=progressNow(),stamp=fingerprint(progress);
+    const id=generation,saved=session;
     const valid=()=>id===generation&&canSync()&&session?.token===saved.token;
-    const shouldWrite=saved.stamp!==stamp&&(!saved.blocked||compareProgress(progress,saved.blocked)>0);
-    let operation=shouldWrite?'SCORE':'TOP';
-    if(!shouldWrite&&!visible()){timer();return;}
+    let operation='SAVE';
     busy=true;message='';
     if(visible()&&!entries)paint();
     try{
+      const synced=await syncParty(saved,valid);
+      if(!valid())return;
+      const progress=progressNow(),stamp=fingerprint(progress);
+      const shouldWrite=synced && CloudParty.owner()===cloud.owner && cloud.revision>0 &&
+        saved.stamp!==stamp && (!saved.blocked||compareProgress(progress,saved.blocked)>0);
       if(shouldWrite){
+        operation='SCORE';
         try{
-          const result=await request(paths.score,saved.origin,saved.token,{...progress,revision:saved.revision||0});
+          const result=await request(paths.score,saved.origin,saved.token,{...progress,owner:CloudParty.owner(),revision:saved.revision||0});
           if(!valid())return;
           persist({...session,name:result.me.name,revision:result.me.revision,stamp,blocked:null});
         }catch(e){
@@ -7468,11 +7678,22 @@ window.Leaderboard=(()=>{
         if(!valid())return;
         if(rankingRouteMissing)rankingRouteMissing=false;
         entries=data.entries;me=data.me;
-        if(me && me.revision!==session.revision)observeRemote(me,progress);
+        if(synced && me && me.revision!==session.revision)observeRemote(me,progress);
         else if(me && me.name!==displayName(session))persist({...session,name:me.name});
       }
     }catch(e){
-      await rankingFailure(e,valid,operation);
+      if(operation==='SAVE' && valid()){
+        if(e.status===401 && e.data?.error==='unauthorized')consentRequired();
+        else{
+          message=e.data?.error==='local_save'?'Не удалось прочитать или сохранить партию на устройстве.':
+            'Облачная партия пока недоступна. Ваш прогресс остаётся на устройстве.';
+          cloudStatus('error',message);
+          if(visible())try{
+            const data=await request(paths.list,saved.origin,saved.token);
+            if(valid()){entries=data.entries;me=data.me;}
+          }catch{/* Standings are optional while cloud synchronization is unavailable. */}
+        }
+      }else await rankingFailure(e,valid,operation);
     }finally{
       if(id===generation){
         busy=false;
@@ -7489,7 +7710,7 @@ window.Leaderboard=(()=>{
   function cancelLogin(){stopFlow();message='';paint();}
   function seconds(n,fallback){return Number.isFinite(n)?Math.max(1,Math.min(3600,n)):fallback;}
   async function begin(){
-    if(flow||!visible()||session)return;
+    if(practice||flow||!visible()||session)return;
     const id=generation,active={};flow=active;message='';paint();
     try{
       const data=await request(paths.device,apiOrigin,'',{rules:2});
@@ -7561,12 +7782,22 @@ window.Leaderboard=(()=>{
   }
   async function signOut(){
     const saved=session;
-    if(!saved||!foreground())return;
-    setNativeVisible(false);
-    resetLocalSession();
-    if(online()){
-      try{await profileRequest(paths.logout,saved);}catch{/* Offline sign-out also takes effect locally. */}
-    }
+    if(!saved||!foreground()||signingOut||removingToken===saved.token)return;
+    signingOut=true;
+    const id=restart(),valid=()=>id===generation && session?.token===saved.token && !window.ProgressReset?.stale();
+    setNativeVisible(true);
+    try{
+      if(online() && cloud?.revision && !choice && saved.autoPublish && CloudParty.owner()===cloud.owner){
+        try{
+          const doc=CloudParty.snapshot();
+          if(CloudParty.stamp(doc)!==CloudParty.stamp(cloud.save))await upload(doc,saved,valid);
+        }catch{/* The player's device slot keeps unsynchronized changes for the next sign-in. */}
+      }
+      if(!valid())return;
+      resetLocalSession();
+      if(online())try{await profileRequest(paths.logout,saved);}catch{/* Sign-out also works offline. */}
+      if(!session && window.CloudParty?.owner())switchParty('',CloudParty.stored(''));
+    }finally{signingOut=false;setNativeVisible(canSync());}
   }
   async function deleteRankingData(){
     const saved=session;
@@ -7626,6 +7857,7 @@ window.Leaderboard=(()=>{
   }
   function resume(){
     if(!canSync())return;
+    if(cloud && !choice)cloud.readAt=0;
     setNativeVisible(true);
     if(flow)schedulePoll();else if(session)refresh();else if(visible())paint();
   }
@@ -7670,7 +7902,8 @@ window.Leaderboard=(()=>{
     if(visible())paint();
     resume();
   });
-  return Object.freeze({open,close,resetLocalSession,signOut,deleteRankingData,selectAvatar,enableAutoPublish,needsPublishConsent:()=>Boolean(session&&!session.autoPublish),isConnected:()=>!!session,accountName:()=>displayName(session)});
+  return Object.freeze({open,close,resetLocalSession,signOut,deleteRankingData,selectAvatar,enableAutoPublish,cloudStatus:()=>({...cloudInfo}),
+    needsPublishConsent:()=>Boolean(session&&!session.autoPublish),isConnected:()=>!!session,accountName:()=>displayName(session)});
 })();
 
 ;
@@ -7751,16 +7984,20 @@ window.Extras = (() => {
     return button;
   }
   function accountActions(area,remove){
-    const label=remove?'Удалить запись из рейтинга':'Выйти из Яндекс ID';
+    const label=remove?'Удалить облачную партию и запись в рейтинге':'Выйти из Яндекс ID';
     const trigger=accountButton(label,()=>{
       const copy=document.createElement('p');copy.setAttribute('role','status');
-      copy.textContent=remove?'Удалить имя и результат из общего рейтинга и отключить все устройства? Игровая партия сохранится.':
-        'Выйти из Яндекс ID на этом устройстве? Игра перестанет отправлять результат. Твоя партия и опубликованный результат сохранятся.';
+      copy.textContent=remove?'Удалить облачное сохранение, имя и рекорд из рейтинга? Это отключит аккаунт на всех устройствах. Восстановить эту копию с сервера будет невозможно.':
+        'Выйти из Яндекс ID и открыть гостевую партию? Твоя партия останется на этом устройстве до следующего входа в тот же аккаунт.';
       const cancel=accountButton('Отмена',()=>{area.replaceChildren(trigger);trigger.focus({preventScroll:true});});
-      const confirm=accountButton(remove?'Удалить запись':'Выйти',async()=>{
+      const confirm=accountButton(remove?'Удалить облачные данные':'Выйти',async()=>{
         cancel.disabled=true;confirm.disabled=true;
-        if(!remove){await Leaderboard.signOut();return;}
-        copy.textContent='Удаляем запись из рейтинга…';
+        if(!remove){
+          try{await Leaderboard.signOut();}
+          catch(error){copy.textContent=error.message;cancel.disabled=false;confirm.disabled=false;}
+          return;
+        }
+        copy.textContent='Удаляем облачное сохранение и запись из рейтинга…';
         try{await Leaderboard.deleteRankingData();}
         catch(error){
           if(area.contains(copy)){
@@ -7783,6 +8020,7 @@ window.Extras = (() => {
       text.hidden=!linked;
       text.textContent=linked?(name?'Яндекс ID · '+name:'Яндекс ID подключён'):'';
     }else{
+      updateCloudCard();
       text.textContent=linked?(name?'Подключён · '+name:'Аккаунт подключён'):'Аккаунт не подключён';
       const area=view.querySelector('[data-account-actions]'),privacy=view.querySelector('[data-ranking-privacy-actions]');
       if(linked)accountActions(area,false);
@@ -7797,6 +8035,15 @@ window.Extras = (() => {
     }
   }
   window.addEventListener('duorankaccount',updateProfileAccount);
+  function updateCloudCard(){
+    const card=panel?.querySelector('[data-cloud-card]');
+    if(!card)return;
+    const status=Leaderboard.cloudStatus();
+    card.querySelector('p').textContent=status.text;
+    const open=card.querySelector('button');
+    open.textContent=Leaderboard.isConnected()?'Открыть сохранение':'Подключить Яндекс ID';
+  }
+  window.addEventListener('duocloudstatus',updateCloudCard);
   function profile(){
     panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments" role="group" aria-label="Разделы профиля">'+
       '<button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button>'+
@@ -7846,7 +8093,8 @@ window.Extras = (() => {
     });
   }
   function buildSettings(inner){
-    inner.innerHTML='<h2>Настройки</h2><p>Ваш профиль и атмосфера игры</p><details class="ex-card"><summary class="ex-avatar-summary"><span data-current-avatar></span>Значок профиля</summary><div class="ex-avatars"></div></details><div class="ex-card"><strong>Сохранено на устройстве</strong><p>Прогресс хранится на этом устройстве.</p></div><div class="ex-card ex-switches"></div><div class="ex-card"><strong>С благодарностью авторам</strong><p>rmbk / uburuntu — оригинальные интегралы<br>Orteil — Cookie Clicker<br>PT Serif — ParaType<br>Цифры Gelasio — Eben Sorkin</p><details class="font-attribution"><summary>Лицензии шрифтов</summary><pre></pre></details></div>';
+    inner.innerHTML='<h2>Настройки</h2><p>Ваш профиль и атмосфера игры</p><details class="ex-card"><summary class="ex-avatar-summary"><span data-current-avatar></span>Значок профиля</summary><div class="ex-avatars"></div></details><div class="ex-card ex-account" data-cloud-card><strong>Сохранение партии</strong><p role="status"></p><button type="button"></button></div><div class="ex-card ex-switches"></div><div class="ex-card"><strong>С благодарностью авторам</strong><p>rmbk / uburuntu — оригинальные интегралы<br>Orteil — Cookie Clicker<br>PT Serif — ParaType<br>Цифры Gelasio — Eben Sorkin</p><details class="font-attribution"><summary>Лицензии шрифтов</summary><pre></pre></details></div>';
+    inner.querySelector('[data-cloud-card] button').onclick=()=>App.openSheet('leaderboard',{connect:true});
     const account=document.createElement('div');
     account.className='ex-card ex-account';
     account.innerHTML='<strong>Яндекс ID</strong><p data-account-status role="status"></p><div data-account-actions></div>';
@@ -7856,7 +8104,7 @@ window.Extras = (() => {
     privacy.innerHTML='<summary>Какие данные видны в рейтинге?</summary>' +
       '<p>Ты сам выбираешь, участвовать ли в рейтинге. Из Яндекс ID игра сохраняет имя и защищённую метку твоего аккаунта. Яндекс выдаёт разрешение на имя вместе с другими полями профиля. Игра их пропускает.</p>' +
       '<p>Участникам видны твоё имя, игровой значок, вселенная, эпоха и заработанные за всё время интегралы. Место определяется сначала номером вселенной, затем номером эпохи и суммой заработанного в целых интегралах. При равенстве выше тот, чей результат сервер получил раньше.</p>' +
-      '<p>Когда включено автообновление и есть интернет, игра отправляет текущий результат примерно раз в 10 секунд во время игры и при переходе в следующую эпоху или вселенную. Выход из Яндекс ID отключает только это устройство. После подключения здесь можно отдельно удалить имя и результат из общего рейтинга и завершить вход на всех устройствах. Партия сохранится.</p><div data-ranking-privacy-actions></div>';
+      '<p>Когда включено автообновление и есть интернет, игра отправляет текущий результат примерно раз в 10 секунд во время игры и при переходе в следующую эпоху или вселенную. Выход из Яндекс ID отключает только это устройство. В облачной копии хранятся баланс, ресурсы, улучшения, задания и достижения. Эта копия доступна только твоему аккаунту. Здесь можно удалить её вместе с публичной записью и отключить все устройства.</p><div data-ranking-privacy-actions></div>';
     inner.querySelector('.ex-switches').after(privacy);
     window.ProgressReset?.addSettings(inner);
     if(window.DuoStartup?.minimize){
