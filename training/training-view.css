@@ -23,9 +23,15 @@
   pointer-events:none;
   fill:rgba(2,9,15,.77);
 }
-body[data-training-instruction] :is(.ex-golden,.ex-gold-reward,.ex-notice) {
+body[data-training-instruction] :is(.ex-golden,.ex-gold-reward) {
   visibility:hidden!important;
   pointer-events:none!important;
+}
+body[data-training-instruction="click-achievement"] #station[data-landscape] .ex-notice {
+  max-width:48%;
+}
+@media (max-height:420px) {
+  body[data-training-instruction="click-achievement"] #station[data-landscape] .ex-notice {padding-block:.42rem}
 }
 #training-coach .tr-panel {
   position:absolute;

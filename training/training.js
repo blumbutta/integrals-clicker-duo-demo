@@ -140,8 +140,8 @@
     const medal = Honors.firstTapMedal;
     if (lesson.clickAwardSeen || Economy.hud().clicks < medal.threshold || !Honors.claimed(medal.id)) return false;
     explain("click-achievement", "#honors-btn", "Достижение «" + medal.title + "»",
-      "Ты " + medal.threshold + " раз нажал на ∫ и открыл оформление кнопки «" + medal.reward.cosmetics[0] +
-      "». Все достижения можно посмотреть по значку медали в верхнем меню.", "Продолжить", () => {
+      "Ты нажал на ∫ " + medal.threshold + " раз. Твоя награда — оформление кнопки «" + medal.reward.cosmetics[0] +
+      "». Значок медали вверху открывает список всех достижений.", "Продолжить", () => {
         lesson.clickAwardSeen = true;
         save();
         render();

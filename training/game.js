@@ -5477,6 +5477,10 @@ return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGa
     if (it.reward.bits && game.owned("autoclick")+it.reward.bits>2500) return {integrals:game.grantValue("autoclick",it.reward.bits)};
     return it.reward;
   }
+  function announce(awards) {
+    if (awards.length && typeof window.CustomEvent === "function" && typeof window.dispatchEvent === "function")
+      window.dispatchEvent(new CustomEvent("duohonors", {detail: awards}));
+  }
   function collect(s=game.snapshot(), announceHeld=false) {
     if(settling)return true;
     const signature=fingerprint(s);
@@ -5486,8 +5490,7 @@ return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGa
       // Remember eligibility at the moment it was reached without changing the
       // counters used to demonstrate a manual tap, passive income and purchases.
       const additions = catalogue.items.filter(it => !unlocked.has(it.id) && eligible(it,s));
-      // The coached milestone unlocks a button skin immediately. It doesn't alter
-      // the income the lesson is demonstrating, and the coach announces it in place.
+      // The coached milestone unlocks a skin without changing the income being taught.
       const grantButton = !received.has(firstTapMedal.id) &&
         (unlocked.has(firstTapMedal.id) || eligible(firstTapMedal,s));
       if (additions.length || grantButton) {
@@ -5499,6 +5502,7 @@ return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGa
       }
       checkedOld=true;
       previousSignature=signature;
+      if (grantButton && additions.includes(firstTapMedal)) announce([firstTapMedal]);
       return true;
     }
     const pending=!checkedOld && catalogue.items.some(it=>unlocked.has(it.id)&&!received.has(it.id));
@@ -5531,8 +5535,7 @@ return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGa
       if(!saved)return false;
       earned.forEach(id=>unlocked.add(id));claimed.forEach(id=>received.add(id));Object.assign(paidAs,converted);
       checkedOld=true;previousSignature=fingerprint(game.snapshot());
-      if(fresh.length && typeof window.CustomEvent==="function" && typeof window.dispatchEvent==="function")
-        window.dispatchEvent(new CustomEvent("duohonors",{detail:fresh}));
+      announce(fresh);
       return true;
     }finally{settling=false;}
   }
@@ -8165,14 +8168,19 @@ window.HonorNotices=(()=>{
   function showNext(){
     const app=window.App;
     const lesson=window.DuoTraining?.currentStep?.();
-    if(window.WorldRebirth?.active || !enabled || suspended || document.hidden || (lesson && lesson!=='done') || !app || app.sheet || app.activeRoute==='appearance' ||
+    const coachedMedal=lesson && lesson!=='done' ? window.Honors.firstTapMedal.id : null;
+    if(window.WorldRebirth?.active || !enabled || suspended || document.hidden || (coachedMedal && current && current.id!==coachedMedal) || !app || app.sheet || app.activeRoute==='appearance' ||
         station.querySelector('.pg-overlay:not([hidden]),.pg-scrim:not([hidden]),.pg-details:not([hidden])')){
       pause();return;
     }
     if(node){place();return;}
     if(timer || (!current && !waiting.length))return;
     const first=!current;
-    if(first){current=waiting.shift();remaining=displayTime;}
+    if(first){
+      const next=coachedMedal ? waiting.findIndex(award=>award.id===coachedMedal) : 0;
+      if(next<0)return;
+      current=waiting.splice(next,1)[0];remaining=displayTime;
+    }
     node=document.createElement('aside');
     node.className='ex-notice';node.setAttribute('role','status');node.setAttribute('aria-atomic','true');
     node.innerHTML='<span class="ex-notice-medal" aria-hidden="true">✦</span><div><small>Новое достижение</small><strong></strong><span></span></div><i aria-hidden="true">✧</i>';

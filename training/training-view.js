@@ -227,8 +227,9 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     }
     /* The game replaces shop cards and map controls. Re-resolve an anchor that has
        been removed, without recalculating geometry on every animated score tick. */
-    treeWatch = new MutationObserver(() => {
-      if ((spec?.target && !focusedAnchor?.isConnected) || (spec?.context && !contextAnchor?.isConnected)) schedule();
+    treeWatch = new MutationObserver(changes => {
+      if ((spec?.target && !focusedAnchor?.isConnected) || (spec?.context && !contextAnchor?.isConnected) ||
+          (spec?.id==='click-achievement' && changes.some(change=>change.target.id==='station'))) schedule();
     });
     // Panning and zooming transform the map's hit layer without resizing its buttons.
     mapCameraWatch = new MutationObserver(schedule);
@@ -324,11 +325,13 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const right=bounds.right-pad-width,bottom=bounds.bottom-pad-height;
     const gain=scoreGain.hidden?null:scoreGain.getBoundingClientRect();
     const portrait=card && matchMedia('(orientation:portrait)').matches;
+    const medalClearance=spec.id==='click-achievement' && tip && box(tip.left-gap,tip.top-gap,tip.right+gap,tip.bottom+gap);
     let best=null;
     function consider(arrow,x,y,preference) {
       const l=clamp(x,left,right),t=clamp(y,top,bottom);
       const caption=box(l,t,l+width,t+height);
       if(card && overlapArea(arrow.rect,caption)>1)return;
+      if(medalClearance && overlapArea(caption,medalClearance)>0)return;
       const tailGap=card?Math.hypot(Math.max(0,l-arrow.backX,arrow.backX-caption.right),
         Math.max(0,t-arrow.backY,arrow.backY-caption.bottom)):0;
       let cost=preference+tailGap*3;
@@ -362,6 +365,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
               const nearTop=tip.top+tip.bottom<bounds.top+bounds.bottom;
               const above=preference+(nearTop?font:0),below=preference+(nearTop?0:font);
               const sidePenalty=dx?full*2:0;
+              if(dx && spec.id==='click-achievement')consider(arrow,center,tip.bottom+gap,below);
               if(dy>=0){
                 consider(arrow,center,rect.top-gap-height,above+sidePenalty);
                 consider(arrow,center,top,above+sidePenalty);
@@ -490,6 +494,9 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     }
     if(panel.hidden){placeCoach(tip,null,bounds,viewport,font,[],[]);return;}
     const protectedAreas=regions.map(frame=>frame.bounds);
+    const awardStep=spec.id==='click-achievement';
+    const banner=awardStep && stage.querySelector('.ex-notice')?.getBoundingClientRect();
+    if(banner)protectedAreas.push(box(banner.left-gap,banner.top-gap,banner.right+gap,banner.bottom+gap));
     if(matchMedia('(orientation:portrait)').matches){
       const reading=spec.id==='first-tap' ? document.querySelector('#home .meter') :
         spec.id==='quiz-clock' ? document.querySelector('.qc-prompt') : null;
@@ -509,6 +516,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     }
     const other=allowedNodes().filter(n=>!contains(anchor,n)).map(n=>n.getBoundingClientRect())
       .filter(r=>r.width*r.height<bounds.width*bounds.height*.55);
+    if(awardStep)other.push(document.getElementById('integral-button').getBoundingClientRect());
     const detail=anchor?.closest('.pg-study-panel,.ap-detail') ||
       (spec.id==='choose-theme' && document.querySelector('.ap-detail:not([hidden])'));
     if(detail)other.push(detail.getBoundingClientRect());
@@ -536,9 +544,10 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
     const pointed=String(!spotlight), framed=String(!spotlight && !!visualTarget()?.matches('.meter'));
     if(root.dataset.point!==pointed) root.dataset.point=pointed;
     if(root.dataset.framePoint!==framed) root.dataset.framePoint=framed;
-    if (!old || old.paused!==spec.paused) {
+    if (changed || old.paused!==spec.paused) {
       root.dataset.paused=String(spec.paused);
-      document.body.toggleAttribute('data-training-instruction',spec.paused);
+      if(spec.paused)document.body.setAttribute('data-training-instruction',id);
+      else document.body.removeAttribute('data-training-instruction');
     }
     const compact=String(!!spec.compact || !spotlight);
     if(root.dataset.compact!==compact) root.dataset.compact=compact;
