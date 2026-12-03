@@ -729,10 +729,14 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .integral-wave{top:-.15rem;right:-.15rem;bottom:-.15rem;left:-.15rem;border:max(1.5px,.10rem) solid #f4cc72}
 .fx-tap-value{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-50%);color:var(--gold);font:700 1.17rem/1.2 var(--serif);text-align:center;max-width:70%;overflow-wrap:anywhere;text-shadow:0 1px 2px #171717,0 -1px 2px #171717;animation:fx-raise .8s ease-out forwards}
 @keyframes fx-raise{from{transform:translate(-50%,-50%);opacity:1}to{transform:translate(-50%,calc(-50% - 2.3rem));opacity:0}}
+#home .fx-tap-value{
+  -webkit-text-stroke:max(2px,.115em) #28231c;
+  paint-order:stroke fill;
+  text-shadow:none;
+}
 .fx-contact-value{
   --shift-x:clamp(var(--left-limit),-50%,calc(var(--right-limit) - 100%));
   width:max-content;color:#ffe4a0;
-  text-shadow:none;-webkit-text-stroke:.04em rgba(12,22,28,.48);paint-order:stroke fill;
   font-size:max(1.17rem,var(--fx-contact-min-font,16px));
   transform:translate(var(--shift-x),max(var(--top-limit),-100%));animation-name:fx-contact-rise;
 }

@@ -572,7 +572,7 @@ if (window.DuoTraining && !window.TrainingView) window.TrainingView = (() => {
         panel.removeAttribute('role');
         panel.removeAttribute('aria-labelledby');
         if (old?.id==='tutorial-invitation') focus(currentTarget());
-        else if((id==='theme-reveal'||id==='completed')&&!primary.hidden)focus(primary);
+        else if((id==='click-achievement'||id==='theme-reveal'||id==='completed')&&!primary.hidden)focus(primary);
       }
       layout();
       schedule();

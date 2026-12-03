@@ -10,13 +10,13 @@
     "invitation", firstStep, "score", "firstFunds", "bit", "buySize", "passiveIntro", "passiveWatch",
     "passiveResult", "earn", "upgrade", "testUpgrade", "upgradeResult", "school", "map", "schoolTask",
     "prepareQuiz", "timer", "quiz", "reward", "cooldown", "honors",
-    "honorsSeen", "gallery", "applyTheme", "home", "ranking", "complete", "done"
+    "gallery", "applyTheme", "home", "ranking", "complete", "done"
   ];
   function loadLesson() {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       // Earlier versions sent players back to research after their first test.
-      if (saved?.phase === "team") return {...saved, phase: "honors"};
+      if (["team", "honorsSeen"].includes(saved?.phase)) return {...saved, phase: "honors"};
       if (saved && steps.includes(saved.phase)) return saved;
     } catch (_) {}
     return null;
@@ -38,7 +38,7 @@
   let requested = false;
   let paused, interval, ready = false;
   training.allowsPressing = () => lesson.phase === "done" ||
-    (["firstTap","firstFunds","earn","testUpgrade"].includes(lesson.phase) &&
+    (["firstTap","firstFunds","earn","testUpgrade","honors"].includes(lesson.phase) &&
       window.TrainingView?.currentTarget()?.id === "integral-button");
   training.skip = () => {
     if (!ready || lesson.phase === "done" || window.ProgressReset?.stale()) return false;
@@ -136,6 +136,19 @@
     render();
   }
 
+  function showClickAchievement() {
+    const medal = Honors.firstTapMedal;
+    if (lesson.clickAwardSeen || Economy.hud().clicks < medal.threshold || !Honors.claimed(medal.id)) return false;
+    explain("click-achievement", "#honors-btn", "Достижение «" + medal.title + "»",
+      "Ты " + medal.threshold + " раз нажал на ∫ и открыл оформление кнопки «" + medal.reward.cosmetics[0] +
+      "». Все достижения можно посмотреть по значку медали в верхнем меню.", "Продолжить", () => {
+        lesson.clickAwardSeen = true;
+        save();
+        render();
+      }, {point: true});
+    return true;
+  }
+
   function render() {
     if (!ready || document.hidden) return;
     if (hasPrestige()) return leaveTraining();
@@ -147,6 +160,7 @@
     // refresh of a practice tab. Keep it available for free play afterwards.
     if (App.sheet === "daily") App.closeSheet();
     const phase = lesson.phase;
+    if (phase !== "invitation" && phase !== "done" && showClickAchievement()) return;
     switch (phase) {
       case "invitation":
         explain("tutorial-invitation", null, "Хотите пройти обучение?", "", "Пройти обучение",
@@ -301,18 +315,14 @@
         }, {point: true});
         return;
       case "honors":
-        if (App.sheet === "honors") {
-          const before = Economy.hud().balance;
-          window.Honors.releaseTrainingRewards();
-          return go("honorsSeen", {honorReward: Math.max(0, Economy.hud().balance - before)});
+        if (!lesson.clickAwardSeen) {
+          if (screenHome("До достижения осталось несколько нажатий", "Вернись к интегралу.")) return;
+          show("earn-click-achievement", tapButton, "Достижение за нажатия",
+            "Уже " + number(Economy.hud().clicks) + " из " + Honors.firstTapMedal.threshold +
+            " нажатий. Продолжай нажимать на ∫, чтобы получить награду.", {paused: false, compact: true, context: meter});
+          return;
         }
-        show("honors", "#honors-btn", "Твои достижения", "Медаль вверху открывает список достижений. Нажми на неё.", {point: true});
-        return;
-      case "honorsSeen":
-        if (App.sheet !== "honors") return go("gallery");
-        show("honors-close", "#close-sheet", "Награды приходят сами",
-          (lesson.honorReward > 0 ? "За первые достижения тебе начислено " + number(lesson.honorReward) + " ∫. " : "Здесь видны твои достижения. ") +
-          "Закрой список, чтобы выбрать фон.", {point: true});
+        if (Honors.releaseTrainingRewards()) go("gallery");
         return;
       case "gallery": {
         if (navigate("appearance", "Выбери свой фон", "Открой «Оформления» в нижнем меню.")) return;
@@ -385,7 +395,6 @@
         App.openSheet("challenges", {districtID: "school"});
       }
     }
-    if (p === "honorsSeen") App.openSheet("honors");
     if (p === "gallery" || p === "applyTheme") {
       App.route("appearance");
       if (p === "applyTheme" && lesson.themeId) el('.ap-card[data-id="' + CSS.escape(lesson.themeId) + '"]')?.click();
@@ -409,7 +418,9 @@
     stopTime(!live);
     restoreScreen();
     window.addEventListener("duotap", event => {
-      if (lesson.phase === "testUpgrade" && event.detail?.earned > 0) recordUpgradeTap(event.detail.earned);
+      if (!(event.detail?.earned > 0) || lesson.phase === "done") return;
+      if (lesson.phase === "testUpgrade") recordUpgradeTap(event.detail.earned);
+      else if (!lesson.clickAwardSeen && Economy.hud().clicks === Honors.firstTapMedal.threshold) render();
     });
     for (const event of ["duotap","duonavigation","duocounterview","duotrainingquest","duoappearancechange","duoprestige","pageshow"]) {
       window.addEventListener(event, updateSoon);
