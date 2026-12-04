@@ -242,7 +242,6 @@ window.DuoAudio = (() => {
     if(key==='sound'){
       if(!value){
         stopEffects();stopWorldTransition();
-        window.DuoStationVoice?.stopAnnouncement();
       }
       mixMusic();
     }

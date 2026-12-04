@@ -37,9 +37,6 @@
   const number = value => IntegralNumbers.exact(value);
   let requested = false;
   let paused, interval, ready = false;
-  training.allowsPressing = () => lesson.phase === "done" ||
-    (["firstTap","firstFunds","earn","testUpgrade","honors"].includes(lesson.phase) &&
-      window.TrainingView?.currentTarget()?.id === "integral-button");
   training.skip = () => {
     if (!ready || lesson.phase === "done" || window.ProgressReset?.stale()) return false;
     const atInvitation = lesson.phase === "invitation";

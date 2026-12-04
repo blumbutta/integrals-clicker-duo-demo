@@ -5833,26 +5833,8 @@ window.Guide = (() => {
     {title:'Поймайте золотой интеграл',text:'Иногда по главному экрану пролетает золотой интеграл. У вас есть пять секунд, чтобы коснуться его. Награда зависит от силы нажатия и дохода лаборатории.',hint:'В этом примере за поимку начисляется 100 ∫. Баланс растёт с 15 до 115 ∫.',art:'gold'},
     {title:'Подарок дня',text:'Со второго дня игры вы можете крутить колесо раз в день. Чем больше сектор, тем выше шанс получить его приз.',art:'wheel'},
     {title:'Достижения и оформления',text:'Награды за достижения выдаются автоматически. Например, за 50 нажатий на интеграл вы получите облик «Меловая доска». Меняйте фон и облик интеграла в разделе «Оформления».',art:'honors'},
-    {title:'Новая эпоха',text:'Когда откроете весь научный мир, купите гравитационный реактор и накопите на переход. Затем откройте чёрную дыру в разделе «Ресурсы» и подтвердите начало новой эпохи.',art:'hole'},
-    {title:'Голосовое управление',text:'На Станции Дуо Макс можно управлять игрой голосом. Для запуска попробуйте сказать «Алиса, открой кликер». Все команды — в профиле на вкладке «Команды Алисы».',art:'voice'}
+    {title:'Новая эпоха',text:'Когда откроете весь научный мир, купите гравитационный реактор и накопите на переход. Затем откройте чёрную дыру в разделе «Ресурсы» и подтвердите начало новой эпохи.',art:'hole'}
   ];
-  const voiceCommands=[
-    ['открой кликер','Попробуйте также «запусти кликер», «открой интегралы» или «запусти интегралы». Если Станция не узнает игру, скажите «Алиса, запусти приложение» и добавьте название из каталога.'],
-    ['кликай за меня','На главном экране игры Алиса нажимает на ∫ раз в полсекунды.'],
-    ['хватит кликать','Останавливает нажатия. Можно также коснуться ∫ самостоятельно или перейти в другой раздел.'],
-    ['объясни решение','Сначала выберите вариант и нажмите «Подтвердить ответ». Когда появится результат, Алиса сможет разобрать задачу по шагам, даже если вы ошиблись.'],
-    ['пропусти обучение','Можно сказать при первом приглашении или во время обучения.'],
-    ['закрой игру','Сохраняет прогресс и закрывает игру.']
-  ];
-  function appendVoiceHelp(container){
-    const list=tag('dl','gd-command-list');
-    for(const [command,meaning] of voiceCommands){
-      const row=tag('div');
-      row.append(tag('dt','','«Алиса, '+command+'»'),tag('dd','',meaning));
-      list.append(row);
-    }
-    container.append(tag('p','','На Станции Дуо Макс можно сказать любую из этих фраз.'),list);
-  }
   function tag(name,cls,copy){
     const n=document.createElement(name);if(cls)n.className=cls;if(copy!==undefined)n.textContent=copy;return n;
   }
@@ -5925,9 +5907,6 @@ window.Guide = (() => {
     art.classList.add('gd-'+type);
     if(type==='disc'){
       clickScene(art);
-    }else if(type==='voice'){
-      const pulse=tag('span','gd-voice-pulse');
-      pulse.append(image('guide/alice.svg'));art.append(pulse);
     }else if(type==='resources'){purchaseScene(art);}
     else if(type==='upgrade'){studyScene(art);}
     else if(type==='city'){cityScene(art);}
@@ -5968,7 +5947,6 @@ window.Guide = (() => {
       const slide=tag('section','gd-slide'),copy=tag('div','gd-text');
       slide.setAttribute('aria-hidden','true');
       copy.append(tag('h3','',item.title),tag('p','gd-copy',item.text));
-      if(item.art==='voice')slide.classList.add('gd-command-page');
       if(item.hint)copy.append(tag('p','gd-tip',item.hint));
       slide.append(copy);body.append(slide);dots.append(tag('i'));return slide;
     });
@@ -6016,7 +5994,7 @@ window.Guide = (() => {
     };
     show(0);
   }
-  return {render,appendVoiceHelp};
+  return {render};
 })();
 
 ;
@@ -6389,20 +6367,6 @@ window.Guide = (() => {
     if(candidates.size===1)return result.explanation+" "+candidates.values().next().value;
     return result.explanation+" Правильный ответ — "+result.correct+".";
   }
-  function explainAnswered(){
-    const run=state.active, result=state.result;
-    if(run){
-      if(run.review || run.trainingHint==="incorrect")return {ok:true,text:solutionFor(run.definition,run.list[run.index])};
-      if(run.trainingHint==="timeout")return {ok:false,text:"Время вышло. Нажмите «Попробовать ещё раз», чтобы ответить на вопрос."};
-      return {ok:false,text:run.selected==null
-        ?"Выберите вариант и нажмите «Подтвердить ответ». Тогда я объясню решение."
-        :"Нажмите «Подтвердить ответ». Тогда я объясню решение."};
-    }
-    if(wasConfirmed(result)){
-      return {ok:true,text:resultSolution(result)};
-    }
-    return {ok:false,text:"Пока нет подтверждённого ответа, который можно разобрать."};
-  }
   function questions(id) {
     const groups=bank[id], previous=state.history[id]||[], all=Object.keys(groups);
     const ordered=shuffle(all.filter(k=>!previous.includes(k))).concat(shuffle(all.filter(k=>previous.includes(k))));
@@ -6553,15 +6517,11 @@ window.Guide = (() => {
       portrait.src=window.duoArt?window.duoArt(path):path;portrait.alt="";return portrait;
     }
     function footer(button) {const foot=el("div","qc-foot");foot.append(button);outer.append(foot);}
-    function firstQuestionVoiceTip(box){
-      if(state.active?.training && state.active.index===0)
-        box.append(el("p","qc-muted","На Дуо Макс можно сказать «Алиса, объясни решение»."));
-    }
     function feedback(q,ok){
       const box=el("article","qc-feedback");
       box.append(el("span",ok?"qc-emblem qc-good":"qc-emblem qc-bad",ok?"✓":"×"),
         el("h3",null,ok?"Верно!":"Ответ неверный"));
-      const text=el("div","qc-review");text.append(el("small",null,"Правильный ответ"),el("b","qc-good",q.answer),el("p",null,q.explanation));box.append(text);firstQuestionVoiceTip(box);return box;
+      const text=el("div","qc-review");text.append(el("small",null,"Правильный ответ"),el("b","qc-good",q.answer),el("p",null,q.explanation));box.append(text);return box;
     }
     if(run){
       const it=byID.get(run.definition), q=run.list[run.index];
@@ -6580,7 +6540,6 @@ window.Guide = (() => {
           el("p","qc-prompt",q.prompt));
         if(run.trainingHint==="incorrect"){
           hint.append(el("p","qc-muted",solutionFor(run.definition,q)));
-          firstQuestionVoiceTip(hint);
         }
         hint.append(el("p","qc-muted","В учебной попытке счёт сохранён. В обычном задании за ошибку или просроченный ответ со счёта списывается половина приза. Если на счёте меньше, спишется только остаток."));
         sc.append(hint);
@@ -6702,7 +6661,7 @@ window.Guide = (() => {
   function restartTimer(){clearInterval(timer);timer=null;if(!document.hidden){timeTick();timer=setInterval(timeTick,500);}}
   document.addEventListener("visibilitychange",restartTimer);
   window.addEventListener("duoresume",restartTimer);window.addEventListener("duopause",()=>{clearInterval(timer);timer=null;});
-  window.Quests={open,close,back,render,start,choose,confirm,advance,settleTimeout,availableCount,status,setTrainingPaused,setTrainingQuiz,trainingState,retryTrainingQuestion,explainAnswered,
+  window.Quests={open,close,back,render,start,choose,confirm,advance,settleTimeout,availableCount,status,setTrainingPaused,setTrainingQuiz,trainingState,retryTrainingQuestion,
     wins:()=>state.wins, refresh:timeTick, unmount:close,active:()=>state.active,hasUnlocked:()=>definitions.some(unlocked),available:id=>byID.has(id)&&available(byID.get(id)),definitions,
     refreshProgress(){state=loadProgress();}};
   restartTimer();
@@ -8081,14 +8040,11 @@ window.Extras = (() => {
   window.addEventListener('duocloudstatus',updateCloudCard);
   function profile(){
     panel.innerHTML='<div class="ex-wrap ex-profile-page"><div class="ex-segments" role="group" aria-label="Разделы профиля">'+
-      '<button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button>'+
-      '<button data-sub="voice">Команды <span class="ex-alice-name">Алисы <img alt="" draggable="false"></span></button></div>'+
-      '<div class="ex-inner" data-view="stats" hidden></div><div class="ex-inner" data-view="settings" hidden></div>'+
-      '<div class="ex-inner" data-view="voice" hidden><h2>Команды Алисы</h2></div></div>';
-    panel.querySelector('.ex-alice-name img').src=window.duoArt('art/guide/alice.svg');
+      '<button data-sub="stats">Статистика</button><button data-sub="settings">Настройки</button></div>'+
+      '<div class="ex-inner" data-view="stats" hidden></div><div class="ex-inner" data-view="settings" hidden></div></div>';
     const buttons=panel.querySelectorAll('[data-sub]');
     const views=panel.querySelectorAll('[data-view]');
-    const statView=panel.querySelector('[data-view="stats"]'),settingsView=panel.querySelector('[data-view="settings"]'),voiceView=panel.querySelector('[data-view="voice"]');
+    const statView=panel.querySelector('[data-view="stats"]'),settingsView=panel.querySelector('[data-view="settings"]');
     let fields;
     function select(next){
       sub=next;
@@ -8101,10 +8057,10 @@ window.Extras = (() => {
       if(showStats){
         fields=fields||buildStats(statView);statsFields=fields;
         stats(Economy.snapshot());
-      }else if(sub==='settings'){
+      }else{
         if(!settingsView.firstChild)buildSettings(settingsView);
         for(const toggle of settingsView.querySelectorAll('[data-preference]'))toggle.checked=DuoAudio.enabled(toggle.dataset.preference);
-      }else if(!voiceView.querySelector('dl'))Guide.appendVoiceHelp(voiceView);
+      }
       updateProfileAvatars();updateProfileAccount();
       window.dispatchEvent(new Event('duocounterview'));
     }
@@ -8297,7 +8253,7 @@ window.Extras = (() => {
   function render(id,container,args){
     close();panel=container;screen=id;
     if(id==='profile'||id==='settings'){
-      sub=id==='settings'?'settings':['settings','voice'].includes(args?.profileTab)?args.profileTab:'stats';
+      sub=id==='settings'||args?.profileTab==='settings'?'settings':'stats';
       profile();
     }
     else if(id==='help')Guide.render(panel,()=>App.closeSheet());
@@ -8627,7 +8583,7 @@ window.HonorNotices=(()=>{
   station.style.setProperty('--wood-image','url("'+window.duoArt('art/panelHorizontal.png')+'")');
   function label(node,value) { if(node.textContent!==value)node.textContent=value; }
   let active='home', sheet='', sheetHistory=[], sheetArgs=null, returnFocus=null, clock=null, nativePaused=false;
-  let voicePressTimer=null, handoffTimer=null, pageSuspended=false;
+  let pageSuspended=false;
   let lastPrinted=NaN,lastFrame=0,frameRequest=0;
   const score=byId('balance'), rate=byId('rate'), tapValue=byId('tap-value');
   const scoreDigits=document.createElement('span');
@@ -8898,7 +8854,6 @@ window.HonorNotices=(()=>{
     if(name==='honors'){openSheet('honors');return;}
     if(!routes.includes(name))return;
     if(name===active&&!sheet)return;
-    stopPresses();
     if(sheet){
       cleanupSheet();sheet='';sheetArgs=null;sheetHistory=[];setSheetChrome('');
       if(name===active){
@@ -8931,7 +8886,6 @@ window.HonorNotices=(()=>{
     if(foreground)displaySnapshot(s,false,true);
   }
   function mountSheet(name,args){
-    stopPresses();
     finishScroll(false);
     sheet=name;sheetArgs=args;
     setSheetChrome(name);label(byId('sheet-title'),sheetNames[name]||'');
@@ -8967,7 +8921,7 @@ window.HonorNotices=(()=>{
     if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
     returnFocus=null;updateNav();sync();return true;
   }
-  window.App={route,openSheet,closeSheet,sync,get activeRoute(){return active;},get scrolling(){return scrolling;},get sheet(){return sheet;}};
+  window.App={route,openSheet,closeSheet,sync,prepareToClose,get activeRoute(){return active;},get scrolling(){return scrolling;},get sheet(){return sheet;}};
   window.duoBack=()=>{
     if(window.ProgressReset?.back())return true;
     if(exitDialog.open){exitDialog.close();return true;}
@@ -8985,20 +8939,20 @@ window.HonorNotices=(()=>{
   const exitDialog=byId('exit-dialog'),exitButton=byId('exit-game');
   exitButton.addEventListener('click',()=>{
     if(exitDialog.open)return;
-    stopPresses();
     byId('exit-error').hidden=true;
     exitDialog.showModal();
     byId('exit-stay').focus({preventScroll:true});
   });
   byId('exit-stay').addEventListener('click',()=>exitDialog.close());
   exitDialog.addEventListener('close',()=>exitButton.focus({preventScroll:true}));
-  function saveAndExit(deferNativeClose=false){
-    stopPresses();
+  function prepareToClose(){
     Economy.tick();
-    if(!Economy.save()){byId('exit-error').hidden=false;return false;}
+    return Economy.save();
+  }
+  function saveAndExit(){
+    if(!prepareToClose()){byId('exit-error').hidden=false;return false;}
     if(window.DuoStartup?.exitGame){
-      // Voice waits for the WebView result before the Android host closes it.
-      if(!deferNativeClose)window.DuoStartup.exitGame();
+      window.DuoStartup.exitGame();
       return true;
     }
     // Commit the exit marker before reloading the iframe. A separate fragment
@@ -9090,74 +9044,17 @@ window.HonorNotices=(()=>{
     if(e.shiftKey&&document.activeElement===nodes[0]){nodes[nodes.length-1].focus();e.preventDefault();}
     else if(!e.shiftKey&&document.activeElement===nodes[nodes.length-1]){nodes[0].focus();e.preventDefault();}
   });
-  function creditPress(point, audible=true, touch=false){
-    if(document.hidden||nativePaused||pageSuspended||sheet||active!=='home'||button.disabled||button.closest('[inert]'))return false;
+  function manualPress(point, touch=false){
+    if(document.hidden||nativePaused||pageSuspended||sheet||active!=='home'||button.disabled||button.closest('[inert]'))return;
     const earned=Economy.tap(touch);
-    if(!(earned>0))return false;
-    if(audible)window.DuoAudio?.play('click');
+    if(!(earned>0))return;
+    window.DuoAudio?.play('click');
     const hud=Economy.hud?Economy.hud():Economy.snapshot();
     showHUD(hud);
     window.ClickFX.tap(point,earned,hud);
     window.dispatchEvent(new CustomEvent('duotap',{detail:{earned}}));
-    return true;
   }
-  function stopPresses(){
-    clearInterval(voicePressTimer);voicePressTimer=null;
-    clearTimeout(handoffTimer);handoffTimer=null;
-  }
-  function canRepeatPress(){
-    return !document.hidden && !nativePaused && !pageSuspended && active==='home' && !sheet &&
-      !button.disabled && !button.closest('[inert],[hidden]') && !document.querySelector('dialog[open]') &&
-      !window.WorldRebirth.active && !window.ProgressReset?.stale() &&
-      (!window.DuoTraining || window.DuoTraining.allowsPressing?.());
-  }
-  function repeatPress(){
-    if(canRepeatPress())creditPress(null,false);
-    else stopPresses();
-  }
-  function manualPress(point, touch=false){
-    const takingOver=voicePressTimer!==null;
-    if(takingOver)stopPresses();
-    if(creditPress(point,true,touch) || !takingOver || !canRepeatPress())return;
-    // A voice tick less than 1/30 s ago can occupy the economy's tap slot.
-    // Give this first physical press its own slot even for a long touch.
-    handoffTimer=setTimeout(()=>{
-      handoffTimer=null;
-      if(canRepeatPress())creditPress(point,true,touch);
-    },35);
-  }
-  window.DuoVoice=Object.freeze({run(action,options){
-    if(action==='stop'){
-      stopPresses();
-      return {ok:true,text:'Нажатия остановлены.'};
-    }
-    if(document.hidden || nativePaused || pageSuspended || station.hasAttribute('inert')){
-      return {ok:false,text:'Сначала открой игру.'};
-    }
-    switch(action){
-      case 'start':
-        if(!canRepeatPress())return {ok:false,text:'Нажатия доступны на главном экране, когда можно нажать на интеграл.'};
-        if(voicePressTimer===null){
-          stopPresses();
-          voicePressTimer=setInterval(repeatPress,500);
-          creditPress(null,false);
-        }
-        return {ok:true,text:'Нажимаю на интеграл два раза в секунду.'};
-      case 'explain':
-        return window.Quests.explainAnswered();
-      case 'skip':
-        if(!document.querySelector('dialog[open]') && window.DuoTraining?.skip?.())return {ok:true,text:'Обучение пропущено.'};
-        return {ok:false,text:'Сейчас нельзя пропустить обучение.'};
-      case 'exit':
-        return saveAndExit(options?.deferClose===true) ? {ok:true,text:'Игра сохранена.'} : {ok:false,text:'Не удалось сохранить игру.'};
-      default:
-        return {ok:false,text:'Такой команды в игре нет.'};
-    }
-  }});
-  window.addEventListener('duotrainingstep',()=>{
-    if((voicePressTimer!==null || handoffTimer!==null) && !canRepeatPress())stopPresses();
-  });
-  window.addEventListener('pagehide',()=>{pageSuspended=true;stopPresses();});
+  window.addEventListener('pagehide',()=>{pageSuspended=true;});
   window.addEventListener('pageshow',()=>{pageSuspended=false;});
   // Touch WebViews can cancel the compatibility click after a long press.
   // Credit on contact and consume the matching release click, even after a hold.
@@ -9199,7 +9096,7 @@ window.HonorNotices=(()=>{
   window.addEventListener('duoavatar',()=>avatar());avatar();
   window.ClickFX.init({scene:home,button});window.Appearance?.init?.();
   startClock();updateNav();
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPresses();startClock();updateNav();});
-  window.addEventListener('duopause',()=>{nativePaused=true;stopPresses();startClock();updateNav();});
+  document.addEventListener('visibilitychange',()=>{startClock();updateNav();});
+  window.addEventListener('duopause',()=>{nativePaused=true;startClock();updateNav();});
   window.addEventListener('duoresume',()=>{nativePaused=false;startClock();updateNav();});
 })();
