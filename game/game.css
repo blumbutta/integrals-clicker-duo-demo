@@ -774,6 +774,8 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .fx-page-drop{top:0;color:#ffe8a8;font:italic 1em/1.15 Georgia,"Laboratory Serif",serif;white-space:nowrap}
 .fx-page-rain{position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;overflow:hidden;pointer-events:none}
 .fx-page-drop{font-size:clamp(16px,4.8vmin,60px);opacity:.25;animation:fx-page-fall 16s linear infinite}
+.duo-static-art .fx-rays,.duo-static-art .fx-orbit,.duo-static-art .fx-page-drop{animation:none}
+.duo-static-art .fx-page-drop{top:var(--fx-static-top);transform:translate(-50%,-50%)}
 .fx-paused .fx-page-drop{animation-play-state:paused}
 @keyframes fx-page-fall{from{transform:translate(-50%,-105%)}to{transform:translate(-50%,100vh)}}
 @media(prefers-reduced-motion:reduce){.fx-rays,.fx-orbit,.fx-page-drop{animation:none}}
