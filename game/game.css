@@ -2797,7 +2797,7 @@ body.duo-launching {background:#060f16}
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 }
 #station[data-landscape] .pg-research .pg-tiles {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 #station[data-landscape] .pg-research .pg-tiles button {
   min-height: 44px;
