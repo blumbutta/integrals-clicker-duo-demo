@@ -1854,7 +1854,8 @@ window.DuoWorldMap = (() => {
       // A missing district on the plain landscape would leave an empty forest
       // under its hit area. Use the complete stage painting in that case.
       let base=atlas.terrain;
-      const fallback=base.failed||atlas.details.some(p=>p.failed);
+      const missingDistrict=atlas.details.some(p=>p.failed);
+      const fallback=base.failed||missingDistrict;
       if(fallback){
         base=preparePicture(atlasURL(index),"high");
         await base.ready;
@@ -1873,7 +1874,9 @@ window.DuoWorldMap = (() => {
         ground.style.setProperty("--wm-edge-art","url("+JSON.stringify(next.src)+")");
       }
       // Publish all static layers in one turn. A zoom only changes transforms.
-      detailLayer.replaceChildren(...atlas.details.filter(p=>p.decoded).map(p=>p.image));
+      // Districts overlap. An incomplete stack can paint an older forest
+      // over a newer building already included in the fallback painting.
+      detailLayer.replaceChildren(...(missingDistrict?[]:atlas.details.map(p=>p.image)));
       ground.toggleAttribute("data-fallback",fallback);
       ground.dataset.quality=next.naturalWidth>=W?"full":"preview";
       stage=index;ground.dataset.paintedStage=String(index);
