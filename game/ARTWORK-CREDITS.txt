@@ -4,7 +4,7 @@ This port uses the original Integrals Clicker science-resource-00…16 portraits
 
 The eight falling formulas are vector outlines drawn from the bundled Laboratory Serif Italic typeface.
 
-The nine 1122 × 1402 base maps come from the approved science-world-stage PNGs. The zoom layers for the eight districts are rendered from the higher-resolution original paintings embedded in the approved November 2026 science-world-progression/revisions scenes. Each layer uses the footprint of its corresponding construction stage in the iPhone atlas.
+The 2244 × 2804 terrain texture is a 2× export of the original stage-zero landscape restored with OpenAI ImageGen. The nine 1122 × 1402 fallback and transition maps come from the approved science-world-stage PNGs. The permanent layers for the eight districts are rendered from the higher-resolution original paintings embedded in the approved November 2026 science-world-progression/revisions scenes. Each layer uses the footprint of its corresponding construction stage in the iPhone atlas.
 
 The 17 resident panoramas are cropped details of the original Integrals Clicker science-city district paintings, bundled from its iPhone artwork.
 

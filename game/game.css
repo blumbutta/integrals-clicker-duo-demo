@@ -302,7 +302,8 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 }
 .wm-ground,.wm-board,.wm-machines,.wm-hits{width:1122px;height:1402px;position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
 .wm-ground,.wm-machines{pointer-events:none}
-.wm-terrain{width:100%;height:100%;display:block;transform:translateZ(0)}
+.wm-terrain{display:block;width:200%;height:200%;max-width:none;transform-origin:0 0;transform:scale(.5);will-change:transform}
+.wm-ground[data-fallback] .wm-terrain{width:100%;height:100%;transform:translateZ(0)}
 .wm-details{position:absolute;top:0;right:0;bottom:0;left:0}.wm-details img,.wm-machines img{position:absolute;display:block;max-width:none;transform-origin:0 0;will-change:transform}
 .wm-halos img{position:absolute;opacity:.72;mix-blend-mode:screen;pointer-events:none}
 .wm-hub{position:absolute;width:280px;height:280px;transform:translate(-50%,-50%) scaleY(.5);pointer-events:none}
