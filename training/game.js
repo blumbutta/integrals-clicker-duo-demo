@@ -971,45 +971,27 @@ window.DuoResidentPreview = Object.freeze({
   function early(id, sheet, height, stridePixels, period, district, slot) {
     const stride = height * stridePixels / 446;
     return {id,sheet:sheet+"-walk",w:108*height/133.8,h:144*height/133.8,
-      ax:7/15,ay:0.05,cols:13,rows:4,stride,speed:stride/period,district,slot,weight:1,limit:100};
+      ax:7/15,ay:0.05,cols:13,rows:4,stride,speed:stride/period,district,slot,limit:20};
   }
-  function late(id,n,w,h,ax,ay,stride,speed,district,slot,weight) {
+  function late(id,n,w,h,ax,ay,stride,speed,district,slot,limit) {
     return {id,sheet:"resident-"+String(n).padStart(2,"0"),w:w/8,h:h/8,ax,ay,cols:10,rows:10,
-      stride,speed,district,slot,weight,limit:weight===5?6:weight===2?28:100,shuttle:n===8};
+      stride,speed,district,slot,limit,shuttle:n===8};
   }
   const kinds = [
     early("abacus","schoolboy",23,174,1.04,0,0),
     early("algorithm","teacher",27,180,1.08,0,1),
     early("calculator","student",26,188,1.02,1,0),
     early("neuron","professor",27.5,168,1.12,1,1),
-    late("quantum",1,139,207,.5,.016156863,38,9.5,2,0,1),
-    late("singularity",2,271,278,.505846263,.011189166,40,10,2,1,2),
-    late("dimension",3,239,242,.5,.013343704,37,9.25,3,0,2),
-    late("universe",4,123,207,.509540402,.016156863,36,9,3,1,1),
-    late("multiverse",5,275,261,.505454545,.012094508,38,9.5,4,0,2),
-    late("superintelligence",6,113,207,.510324484,.016156863,38,9.5,4,1,1),
-    late("automaton",7,320,240,.505477528,.012565657,40,10,5,0,2),
+    late("quantum",1,139,207,.5,.016156863,38,9.5,2,0,20),
+    late("singularity",2,271,278,.505846263,.011189166,40,10,2,1,12),
+    late("dimension",3,239,242,.5,.013343704,37,9.25,3,0,11),
+    late("universe",4,123,207,.509540402,.016156863,36,9,3,1,20),
+    late("multiverse",5,275,261,.505454545,.012094508,38,9.5,4,0,11),
+    late("superintelligence",6,113,207,.510324484,.016156863,38,9.5,4,1,20),
+    late("automaton",7,320,240,.505477528,.012565657,40,10,5,0,11),
     late("navigator",8,327,216,.505480535,.013869732,24,18,5,1,5),
-    late("chronologist",9,298,236,.505467159,.013084746,37,9.25,6,0,2)
+    late("chronologist",9,298,236,.505467159,.013084746,37,9.25,6,0,11)
   ];
-  // Unit weights and stable largest remainders reproduce the native 400-unit crowd budget.
-  function quotas(counts) {
-    const limits=kinds.map((k,i)=>Math.min(k.limit,counts[i]));
-    const weight=limits.reduce((t,v,i)=>t+v*kinds[i].weight,0);
-    if (weight<=400) return limits;
-    let used=kinds.reduce((t,k,i)=>t+(limits[i]>0?k.weight:0),0);
-    const fraction=(400-used)/(weight-used), order=[];
-    const result=limits.map((n,i)=>{
-      if (!n) return 0;
-      const exact=(n-1)*fraction, whole=Math.floor(exact);
-      used+=whole*kinds[i].weight;
-      if(exact>whole)order.push([i,exact-whole]);
-      return 1+whole;
-    });
-    order.sort((a,b)=>b[1]-a[1] || a[0]-b[0]);
-    for(const [i] of order) if(used+kinds[i].weight<=400){ result[i]++; used+=kinds[i].weight; }
-    return result;
-  }
 
   const lines = roadLines.map(points=>{
     const segments = [];
@@ -1200,7 +1182,8 @@ window.DuoResidentPreview = Object.freeze({
       const owned=new Map(s.resources.map(r=>[r.id,r.owned]));
       const open=districts.map(id=>s.pairs.some(p=>p.id===id && p.unlocked));
       const mask=open.reduce((m,v,i)=>v?m | (1<<i):m,0), stopped=preferences.matches;
-      const counts=kinds.map(k=>open[k.district]?(owned.get(k.id)||0):0);
+      // Each kind has its own visual cap. Purchases past it leave the crowd unchanged.
+      const counts=kinds.map(k=>open[k.district]?Math.min(k.limit,owned.get(k.id)||0):0);
       const key=mask+"|"+stopped+"|"+counts.join(",");
       if(key===signature)return;
       const first=signature===null, restart=!first && ((openMask&mask)!==openMask || stopped!==reduced);
@@ -1209,9 +1192,9 @@ window.DuoResidentPreview = Object.freeze({
         const stage=open.lastIndexOf(true)+1, routes=stage?stageRoutes[stage-1]:[];
         tables=[routeTable(routes,open,false),open[5]?routeTable(routes,open,true):null]; openMask=mask;
       }
-      const keep=new Set(),keepSheets=new Set(),q=quotas(counts);
+      const keep=new Set(),keepSheets=new Set();
       kinds.forEach((k,i)=>{
-        if(!q[i])return;
+        if(!counts[i])return;
         keepSheets.add(k.sheet);
         if(k.shuttle)keepSheets.add(k.sheet+"-stop");
         // The live map requests only visible sprites, at most one cold sheet
@@ -1220,7 +1203,7 @@ window.DuoResidentPreview = Object.freeze({
           sheet(k.sheet);
           if(k.shuttle)sheet(k.sheet+"-stop");
         }
-        for(let j=0;j<q[i];j++) {
+        for(let j=0;j<counts[i];j++) {
           const key=k.id+"-"+j; keep.add(key);
           let a=actors.get(key);
           const isNew=!a;

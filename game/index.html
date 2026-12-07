@@ -99,7 +99,7 @@ if (window.DuoStartup?.isComplete?.()) document.documentElement.classList.add("d
     <button id="exit-confirm" type="button">Выйти</button>
   </div>
 </dialog>
-<template id="game-modules"><script defer src="game.js?v=2e0e0b283b42"></script></template>
+<template id="game-modules"><script defer src="game.js?v=df970cfbadd0"></script></template>
 <script id="new-game-training">// Select modules before launch.js opens the ordinary game's inert template.
 (() => {
   "use strict";
@@ -177,7 +177,7 @@ if (!window.DuoTraining) return;
 
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet"; sheet.href = "../training/training-view.css?v=d6f18e462f85"; document.head.append(sheet);
-  const scripts = ["../training/game.js?v=df12e9ff98e7", "../training/training-view.js?v=add0f983b773", "../training/training.js?v=5d244ee0862c"].map(src => {
+  const scripts = ["../training/game.js?v=453b3ebbf3ff", "../training/training-view.js?v=add0f983b773", "../training/training.js?v=5d244ee0862c"].map(src => {
     const script = document.createElement("script");
     script.defer = true; script.src = src;
     return script;
