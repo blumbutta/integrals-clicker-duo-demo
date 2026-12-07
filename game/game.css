@@ -781,6 +781,22 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 
 .ap-background,.ap-preview-canvas,.ap-diskart {position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none}
 .ap-background{z-index:-1}
+/* Only the decorative layers move. The disk's formula, hit area and tap
+   feedback are independent of its artwork. */
+.ap-motion .ap-background[data-motion=fall],
+.ap-motion .ap-background[data-motion=rise]{transform-origin:top left;transform:scaleY(2);animation:ap-flow 25s linear infinite}
+.ap-motion .ap-background[data-motion=rise]{animation-direction:reverse;animation-duration:21s}
+.ap-motion .ap-background[data-motion=turn]{animation:ap-turn 140s linear infinite}
+.ap-motion .ap-background[data-motion=drift]{animation:ap-drift 10s ease-in-out infinite alternate}
+.ap-motion .ap-diskart[data-motion=turn]{animation:ap-turn 64s linear infinite}
+.ap-motion .ap-diskart[data-motion=pulse]{animation:ap-pulse 3.8s ease-in-out infinite alternate}
+@keyframes ap-flow{from{transform:translateY(-100%) scaleY(2)}to{transform:translateY(0) scaleY(2)}}
+@keyframes ap-turn{to{transform:rotate(360deg)}}
+@keyframes ap-drift{from{transform:translate(-3%,-2%) scale(1.08)}to{transform:translate(3%,2%) scale(1.08)}}
+@keyframes ap-pulse{from{transform:scale(.91);opacity:.68}to{transform:scale(1);opacity:1}}
+#station:not(.ap-motion) .fx-rays,#station:not(.ap-motion) .fx-orbit{animation:none}
+.duo-static-art .ap-motion .fx-page-drop{top:0;animation:fx-page-fall 24s linear infinite;animation-delay:var(--fx-delay)}
+.duo-static-art .ap-motion .fx-paused .fx-page-drop{animation-play-state:paused}
 .ap-glows{position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;pointer-events:none;contain:strict}
 .ap-glows>canvas{position:absolute;left:0;top:0;width:192px;height:192px;transform-origin:0 0;will-change:transform}
 .ap-diskart{border-radius:50%;z-index:0}
@@ -1378,7 +1394,6 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 .pg-available button>span,.pg-blackhole>span:last-child{min-width:0}
 #balance{grid-template-columns:minmax(0,1fr);max-width:100%;height:auto;min-height:3.4375rem}
 #balance .score-digits{width:max-content;justify-self:center;white-space:nowrap}
-#balance .score-digits[data-whole]::after{content:",0";visibility:hidden}
 #balance .score-digits.score-wrap{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #station[data-landscape] #balance .score-digits{justify-self:start}
 #rate{min-width:0;overflow-wrap:anywhere;white-space:normal}
@@ -1421,8 +1436,10 @@ i[data-icon] svg { display:block; width:100%; height:100% }
 
 /* One laboratory header and a single instrument between it and the spin control. */
 #dialog-layer.dw-open {
+  overflow:hidden;
   background:radial-gradient(circle at center,transparent 12%,rgba(9,24,36,.60));
 }
+.dw-open > .dw-rays {z-index:-1}
 .dw-open .sheet {width:100%;max-width:42rem}
 .dw-open .sheet .sheet-head {align-items:flex-start;padding-top:max(1.2rem,env(safe-area-inset-top));padding-bottom:0}
 .dw-open .sheet .sheet-head h2 {font:italic bold 2.1rem/1.16 var(--serif)}

@@ -122,6 +122,8 @@ window.IntegralNumbers = (() => {
     style:"decimal", notation:"standard", useGrouping:true, ...options
   });
   const exactFormat=decimal({maximumFractionDigits:1});
+  const balanceFormat=decimal({minimumFractionDigits:1,maximumFractionDigits:1});
+  const wholeFormat=decimal({maximumFractionDigits:0});
   const rateFormat=decimal({maximumFractionDigits:2});
   const priceFormat=decimal({minimumSignificantDigits:1,maximumSignificantDigits:3});
   function unsigned(value,formatter) {
@@ -141,6 +143,8 @@ window.IntegralNumbers = (() => {
   return Object.freeze({
     scientificParts,
     exact:value=>unsigned(value,exactFormat),
+    // Switch on the displayed amount, including a tenth rounded up to a trillion.
+    balance:value=>unsigned(value,value>=1e12-0.05?wholeFormat:balanceFormat),
     catalog:value=>unsigned(value,priceFormat),
     rate:value=>Number.isFinite(value)?rateFormat.format(value):"∞",
     prestigePrice: exactFormat.format(8888888888888888888888888n)
@@ -1393,14 +1397,14 @@ window.DuoWorldMap = (() => {
   const spareDetails=new Map(),sparePixelLimit=6*1024*1024;
   let sparePixels=0;
   function detailPixels(part){return part.w*part.h*part.density*part.density;}
-  function takeDetail(part){
+  function takeDetail(part,priority="low"){
     const picture=spareDetails.get(part);
     if(picture){
       spareDetails.delete(part);
       sparePixels-=detailPixels(part);
       if(!picture.failed)return picture;
     }
-    const next=preparePicture(window.duoArt(part.file),"low");
+    const next=preparePicture(window.duoArt(part.file),priority);
     next.image.alt="";
     // Preserve the painting's native pixels on its compositor layer.
     Object.assign(next.image.style,{left:part.x+"px",top:part.y+"px",width:part.w*part.density+"px",
@@ -1734,13 +1738,19 @@ window.DuoWorldMap = (() => {
       detailsPending=false;
       // The portrait overview uses the complete 1122px atlas. A 1200px panel
       // enlarges it just 7%; reserve the district originals for closer views.
-      const needed=scale*physicalDensity>(zoom<=1.001?1.1:.9);
+      // A district tap already tells us the destination. Decode for that view
+      // once, without chasing each intermediate frame of the zoom.
+      const focused=focus!==null,target=focused?tween:null;
+      const z=target?target.z:zoom,s=fit*z;
+      const needed=s*physicalDensity>(z<=1.001?1.1:.9);
       if(!needed)detailLayer.hidden=true;
-      const left=-ox/scale,top=-oy/scale,right=(w-ox)/scale,bottom=(h-oy)/scale;
-      const margin=64/scale,retainMargin=Math.max(w,h)*.32/scale;
-      const additions=[];
+      const left=(target?target.x:cx)-w/(2*s),top=(target?target.y:cy)-h/(2*s);
+      const right=left+w/s,bottom=top+(h-inset)/s;
+      const margin=focused?0:64/s,retainMargin=Math.max(w,h)*.32/s;
+      const additions=[],primary=focused?detailSources[focus]:null;
       let settled=true;
-      for(const part of detailSources){
+      // Prioritize the selected painting over intersecting edges of neighbours.
+      for(const part of primary?[primary,...detailSources.filter(p=>p!==primary)]:detailSources){
         let picture=detailImages.get(part);
         const distance=Math.max(left-part.x-part.w,part.x-right,top-part.y-part.h,part.y-bottom);
         if(!needed||distance>margin){
@@ -1750,25 +1760,29 @@ window.DuoWorldMap = (() => {
           continue;
         }
         if(!picture){
-          if(decodingDetails>=2){settled=false;continue;}
-          picture=takeDetail(part);
+          if(decodingDetails>=2&&!spareDetails.get(part)?.decoded){settled=false;continue;}
+          picture=takeDetail(part,part===primary?"high":"low");
           detailImages.set(part,picture);
           if(!picture.decoded&&!picture.failed){
             decodingDetails++;
             picture.ready.then(()=>{
               decodingDetails--;
-              if(!closed){detailsPending=true;redraw();}
+              if(!closed&&!parked){detailsPending=true;redraw();}
             });
           }
         }
         if(!picture.decoded&&!picture.failed)settled=false;
         if(picture.decoded&&picture.image.parentNode!==detailLayer)additions.push(picture.image);
       }
-      // Commit the visible set in one paint. The complete base atlas remains
-      // underneath, including if an individual high-resolution painting fails.
-      if(needed&&settled){
-        if(additions.length)detailLayer.append(...additions);
-        if(detailLayer.hidden)detailLayer.hidden=false;
+      // Never hold the selected building behind a slow peripheral image.
+      // For free panning, keep the previous single-paint commit.
+      if(needed){
+        if(settled && additions.length)detailLayer.append(...additions);
+        else if(primary){
+          const selected=detailImages.get(primary);
+          if(selected?.decoded && selected.image.parentNode!==detailLayer)detailLayer.append(selected.image);
+        }
+        if(detailLayer.childElementCount)detailLayer.hidden=false;
       }
     }
     function syncMachines(bought){
@@ -1814,11 +1828,11 @@ window.DuoWorldMap = (() => {
       if(cameraPending){
         const matrix="matrix("+scale+",0,0,"+scale+","+ox+","+oy+")";
         ground.style.transform=board.style.transform=machineLayer.style.transform=hits.style.transform=matrix;
-        cameraPending=false;detailsPending=true;
+        cameraPending=false;
+        if(!tween)detailsPending=true;
       }
-      // While the camera moves, transform what's already painted. Decoding and
-      // attaching textures for intermediate viewports interrupted the first zoom.
-      if(w && h && detailsPending&&!tween&&!pointers.size&&!wheelTimer)updateDetails();
+      // Pinches, free pans and the return trip have no new fixed destination.
+      if(w && h && detailsPending&&(!tween||focus!==null)&&!pointers.size&&!wheelTimer)updateDetails();
     }
     const pane=root.closest(".pg-pane"),districtPanel=pane?.querySelector(".pg-overlay"),districtTitle=pane?.querySelector(".pg-head h2");
     function titleInset(){
@@ -1863,7 +1877,10 @@ window.DuoWorldMap = (() => {
     function pose(x,y,z,ms){
       tween=null;
       if(!ms||reduced.matches){cx=x;cy=y;zoom=z;geometry();presentCamera();}
-      else tween={start:performance.now(),ms,cx,cy,zoom,x,y,z};
+      else{
+        tween={start:performance.now(),ms,cx,cy,zoom,x,y,z};
+        if(focus!==null)updateDetails();
+      }
       redraw();
     }
     let beforeDistrict=null;
@@ -3277,7 +3294,7 @@ window.DuoResidents = (() => {
   function updateBalance(value){
     if(!balance || value==null)return;
     // Break between thousands groups when a late-game amount needs several lines.
-    const amount=fmt(value).replace(/[\u00a0\u202f]/g," ")+" ∫";
+    const amount=IntegralNumbers.balance(value).replace(/[\u00a0\u202f]/g," ")+" ∫";
     const text=balance.firstChild;
     if(!text)balance.textContent=amount;
     else if(text.data!==amount)text.data=amount;
@@ -4009,6 +4026,11 @@ window.ClickFX=(()=>{
   function decor(parent,cls,tag='div'){
     const n=document.createElement(tag);n.className=cls;n.setAttribute('aria-hidden','true');parent.append(n);return n;
   }
+  function positionRays(node,x,y,width,height){
+    const radius=256; // half the shared .fx-rays texture
+    node.style.left=(x-radius)+'px';node.style.top=(y-radius)+'px';
+    node.style.setProperty('--fx-reach',Math.hypot(Math.max(x,width-x),Math.max(y,height-y))/radius);
+  }
   function ringCount(index,total){
     const count=Math.min(2500,Math.max(0,Math.floor(total))),extra=Math.max(0,count-1250);
     return Math.min(250,Math.max(0,count-index*250))+Math.floor(extra/5)+(index<extra%5?1:0);
@@ -4062,8 +4084,7 @@ window.ClickFX=(()=>{
     w=sr.width;h=sr.height;cx=nextX;cy=nextY;r=nextR;ratio=dpr;
     u=Math.max(.65,Math.min(w/390,h/510,3.2));
     if(resized){boostAnimation?.cancel();rail.style.transform='';if(drive+speed>.001)animateRain();}
-    rays.style.left=(cx-256)+'px';rays.style.top=(cy-256)+'px';
-    rays.style.setProperty('--fx-reach',Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy))/256);
+    positionRays(rays,cx,cy,w,h);
     orbits.style.left=cx+'px';orbits.style.top=cy+'px';
     rebuildRings(true);
     seedRain();
@@ -4179,6 +4200,7 @@ window.ClickFX=(()=>{
         if(staticArt){
           const phase=(i*.618+.07)%1;
           n.style.setProperty('--fx-static-top',(phase*100)+'%');
+          n.style.setProperty('--fx-delay',(-phase*24)+'s');
         }else{
           const dur=15+i%4;
           n.style.animationDuration=dur+'s';n.style.animationDelay=-(i*.618%1)*dur+'s';
@@ -4267,7 +4289,7 @@ window.ClickFX=(()=>{
       for(let i=0;i<count;i++)particle(false,nextLane(),t,i===0?0:rand(0,entrySpread));
     }
   }
-  return Object.freeze({init,update,tap,visible,pageEquations});
+  return Object.freeze({init,update,tap,visible,pageEquations,positionRays});
 })();
 
 ;
@@ -4605,6 +4627,34 @@ function drawBaseDisk(c,id,r,t,animated){
   c.restore();
 }
 
+// A single prepainted texture moves on the compositor. Directional themes
+// repeat vertically within the same pixel budget as the original still.
+const motionKey='integrals.duo.art-motion';
+let motionEnabled=true;
+try{motionEnabled=localStorage.getItem(motionKey)!=='off';}catch(_){}
+function artMotion(look,disk){
+  if(!look || look.id==='classic')return '';
+  if(disk){
+    if(look.formula || ['matrix','waves','lightning','ripples','city','plasma','magnet'].includes(look.fx))return 'pulse';
+    return 'turn';
+  }
+  if(look.fx==='matrix')return 'fall';
+  if(['embers','fireflies','bubbles','petals'].includes(look.fx))return 'rise';
+  if(['gears','prism','runes','rays','quasar','orbits','lens'].includes(look.fx))return 'turn';
+  return 'drift';
+}
+function syncMotion(){
+  const enabled=motionEnabled&&!motion.matches;
+  document.getElementById('station').classList.toggle('ap-motion',enabled);
+  surface.dataset.motion=enabled&&staticArt?artMotion(backdrop,false):'';
+  diskSurface.dataset.motion=enabled&&staticArt?artMotion(skin,true):'';
+  scheduleDraw();
+}
+function setMotion(enabled){
+  motionEnabled=enabled;
+  try{localStorage.setItem(motionKey,enabled?'on':'off');}catch(_){}
+  syncMotion();
+}
 const stillFrames=new WeakMap();
 function paint(canvas,look,t,disk,size,fixedSize=false){
   const {width:w,height:h}=size;
@@ -4613,15 +4663,30 @@ function paint(canvas,look,t,disk,size,fixedSize=false){
   // smaller buffer while a sheet or the gallery covers most of the artwork.
   const behindContent=!staticArt && (window.App?.activeRoute==='appearance' || scrollingSheets.has(window.App?.sheet));
   const pixels=canvas===surface && behindContent?960*600:1920*1200;
-  const scale=fixedSize?1:Math.min(window.devicePixelRatio||1,Math.sqrt(pixels/(w*h)));
+  const loop=canvas===surface && ['fall','rise'].includes(canvas.dataset.motion);
+  const rows=loop?2:1;
+  const scale=fixedSize?1:Math.min(window.devicePixelRatio||1,Math.sqrt(pixels/(w*h*rows)));
   const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
-  const stillKey=staticArt || !look.fx || motion.matches || canvas===surface && look.fx==='nebula' ? look.id+':'+[w,h,bw,bh].join('x') : '';
+  const stillKey=staticArt || !look.fx || motion.matches || canvas===surface && look.fx==='nebula' ? look.id+':'+[w,h,bw,bh,rows].join('x') : '';
   if(stillKey && stillFrames.get(canvas)===stillKey)return;
   if(canvas.width!==bw)canvas.width=bw;
-  if(canvas.height!==bh)canvas.height=bh;
+  if(canvas.height!==bh*rows)canvas.height=bh*rows;
   const c=canvas.getContext('2d'); if(!c)return;
   if(stillKey)stillFrames.set(canvas,stillKey);else stillFrames.delete(canvas);
-  c.setTransform(bw/w,0,0,bh/h,0,0);c.clearRect(0,0,w,h);
+  c.setTransform(bw/w,0,0,bh/h,0,0);c.clearRect(0,0,w,h*rows);
+  drawArtwork(c,look,w,h,t,disk);
+  if(loop){
+    c.setTransform(1,0,0,1,0,0);
+    // Feather the tile boundary so a cropped glyph or glow never pops in.
+    const mask=c.createLinearGradient(0,0,0,bh);
+    mask.addColorStop(0,'transparent');mask.addColorStop(.055,'black');
+    mask.addColorStop(.945,'black');mask.addColorStop(1,'transparent');
+    c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(0,0,bw,bh);
+    c.globalCompositeOperation='source-over';
+    c.drawImage(canvas,0,0,bw,bh,0,bh,bw,bh);
+  }
+}
+function drawArtwork(c,look,w,h,t,disk){
   const unit=Math.min(w,h),r=unit*(disk?.44:.36),fx=look.fx;
   if(look.formula){c.save();if(disk){c.beginPath();c.arc(w/2,h/2,unit*.48,0,TAU);c.clip();}formulaRain(c,look,w,h,t,disk);c.restore();return;}
   if(disk && look.baseDisk){c.save();c.translate(w/2,h/2);drawBaseDisk(c,look.id,unit*.5,t,!staticArt&&!motion.matches);c.restore();return;}
@@ -4659,7 +4724,7 @@ function paint(canvas,look,t,disk,size,fixedSize=false){
   }else if(fx==='ripples'){
     for(let i=0;i<10;i++){const [u,v]=seed(i),p=(i*.23+t/6)%1;c.globalAlpha=.7*(1-p);const a=(.02+p*.18)*unit;ellipse(disk?w/2:u*w,disk?h/2:v*h,a*(disk?2:1),a*(disk?2:.33));}
   }else if(fx==='nebula'){
-    if(staticArt || canvas!==surface)paintGlows(c,look,w,h,t);
+    if(staticArt || c.canvas!==surface)paintGlows(c,look,w,h,t);
   }else if(fx==='lightning'||fx==='city'){
     for(let i=0;i<8;i++){
       const x=(i+.5)*w/8;c.globalAlpha=.12+.16*(1+Math.sin(i+t*.64))*.5;
@@ -4726,7 +4791,7 @@ function scheduleDraw(){
 function draw(){
   if(timer){cancelAnimationFrame(timer);timer=0;}
   const station=document.getElementById('station');
-  const now=performance.now(),allowMotion=!staticArt&&!motion.matches;
+  const now=performance.now(),allowMotion=motionEnabled&&!staticArt&&!motion.matches;
   const t=staticArt?stillTime:motion.matches?0:now/1000;
   const overlay=document.getElementById('dialog-layer');
   const unobstructed=!overlay||overlay.hidden;
@@ -4770,7 +4835,7 @@ function apply(){
   btn.dataset.skin=selected.skins;
   window.dispatchEvent(new Event('duoappearancechange'));
   diskSurface.hidden=selected.skins==='classic';
-  scheduleDraw();
+  syncMotion();
 }
 function init(){
   if(ready)return;
@@ -4796,7 +4861,7 @@ function init(){
   window.addEventListener('duoresume',()=>{nativePaused=false;scheduleDraw();});
   window.addEventListener('duohonors',()=>refreshGallery?.());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)draw();else scheduleDraw();});
-  if(motion.addEventListener)motion.addEventListener('change',draw);else motion.addListener(draw);
+  if(motion.addEventListener)motion.addEventListener('change',syncMotion);else motion.addListener(syncMotion);
   apply();
 }
 function unlocked(item){return !item.requiredAchievementID||window.Honors && Honors.earned(item.requiredAchievementID);}
@@ -5446,7 +5511,7 @@ async function widgetArtwork(){
   const [backgroundPng,buttonPng]=await Promise.all([widgetPng(background),widgetPng(button)]);
   return {theme,skin,background:backgroundPng,button:buttonPng};
 }
-return {init,render,unmount,park,visual,paintDisk,widgetArtwork,back:()=>closeGalleryPreview?.()||false,selection:()=>({...selected})};
+return {init,render,unmount,park,visual,paintDisk,widgetArtwork,setMotion,get motionEnabled(){return motionEnabled;},back:()=>closeGalleryPreview?.()||false,selection:()=>({...selected})};
 })();
 
 ;
@@ -6409,7 +6474,7 @@ window.Guide = (() => {
   }
   function finish(won,message,end,timeout=false,confirmed=false) {
     const run=state.active;if(!run)return false;
-    const q=run.list[run.index], next=copy(), actual=won?run.stake:Math.min(game.hud().balance,run.stake*0.5);
+    const q=run.list[run.index], next=copy(), actual=won?run.stake:0;
     if(run.training && !won){
       next.active=null;next.result=null;
       return commit(next);
@@ -6419,7 +6484,7 @@ window.Guide = (() => {
     next.result={id:run.id,confirmed,title:byID.get(run.definition).title,won,actual,explanation:message,correct:q.answer,
       selected:run.selected===null?null:q.choices[run.selected],timeout,seen:false};
     if(run.training){next.trainingSchoolFinished=true;next.result.training=true;}
-    return commit(next,won?actual:-actual,won?"golden":"loss");
+    return commit(next,actual,won?"golden":"loss");
   }
   function trainingHint(reason) {
     const next=copy();
@@ -6506,8 +6571,8 @@ window.Guide = (() => {
     function action(label,fn,cls="hc-action"){return btn(label,()=>{fn();draw();},cls);}
     function stakePanel(amount,practice){
       const panel=el("div","qc-stake");
-      panel.append(el("strong",null,"Награда"),el("b",null,format(amount)+" ∫"),
-        el("small",null,practice?"Учебная попытка · можно ошибиться":"Штраф за задание · "+format(amount/2)+" ∫"));
+      panel.append(el("strong",null,"Награда за три верных ответа"),el("b",null,format(amount)+" ∫"));
+      if(practice)panel.append(el("small",null,"В обучении можно ответить ещё раз"));
       return panel;
     }
     function hero(it,big=false){
@@ -6541,7 +6606,7 @@ window.Guide = (() => {
         if(run.trainingHint==="incorrect"){
           hint.append(el("p","qc-muted",solutionFor(run.definition,q)));
         }
-        hint.append(el("p","qc-muted","В учебной попытке счёт сохранён. В обычном задании за ошибку или просроченный ответ со счёта списывается половина приза. Если на счёте меньше, спишется только остаток."));
+        hint.append(el("p","qc-muted","Интегралы остались на счёте. На повторный ответ у вас будет ещё минута."));
         sc.append(hint);
         footer(action("Попробовать ещё раз",()=>retryTrainingQuestion(),"hc-action qc-training-retry"));
       }else if(!run.review){
@@ -6571,14 +6636,17 @@ window.Guide = (() => {
           if(event.shiftKey&&document.activeElement===first){event.preventDefault();event.stopPropagation();last.focus();}
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();event.stopPropagation();first.focus();}
         });
-        panel.append(el("h3",null,"Покинуть испытание?"),el("p",null,run.training?"Счёт сохранится. В школу можно будет вернуться.":"При выходе вы потеряете "+format(Math.min(game.hud().balance,run.stake*0.5))+" ∫."),
+        panel.append(el("h3",null,"Покинуть испытание?"),el("p",null,run.training?"В школу можно будет вернуться и начать задание заново.":"Попытка завершится без награды. Интегралы останутся на счёте."),
           action("Продолжить решать",()=>{cancelDialog=false;}),action("Выйти из испытания",()=>{cancelDialog=false;finish(false,"Вы вышли из начатого испытания.",questNow());},"hc-small nav-control"));veil.append(panel);outer.append(veil);
       }
     }else if(pending){
       const r=state.result;
       if(wasConfirmed(r))sc.append(feedback({answer:r.correct,explanation:resultSolution(r)},r.won));
       else{const box=el("article","qc-feedback");box.append(el("span","qc-emblem qc-bad","×"),el("h3",null,"Испытание завершено"),el("p",null,r.explanation));if(r.timeout)box.append(el("p",null,"Правильный ответ: "+r.correct));sc.append(box);}
-      const sum=el("section","qc-stake "+(r.won?"qc-win":"qc-loss"));sum.append(el("strong",null,r.won?"Все три ответа верны · награда":"Потеря"),el("b",null,format(r.actual)+" ∫"));sc.append(sum);
+      const sum=el("section",r.won?"qc-stake qc-win":"qc-stake");
+      if(r.won)sum.append(el("strong",null,"Все три ответа верны · награда"),el("b",null,format(r.actual)+" ∫"));
+      else sum.append(el("strong",null,"Награда не начислена"));
+      sc.append(sum);
       footer(btn("На карту мира",()=>returnToMap(r.id),"hc-action qc-return nav-control"));
     }else if(selected && byID.has(selected)){
       const it=byID.get(selected),ready=available(it),practice=schoolPractice(it.id);
@@ -6587,7 +6655,7 @@ window.Guide = (() => {
       outer.dataset.quest=it.id;
       prep.append(action("Все задания",()=>{district=null;selected=null;},"qc-back nav-control"),h,
         el("p","qc-prompt",it.subtitle+". Три вопроса, по минуте на каждый."+(practice?" Пока вы читаете подсказку, таймер на паузе.":" Время идёт и при свёрнутой игре.")),
-        el("p","qc-muted",practice?"Ответьте правильно на три вопроса, чтобы получить интегралы. При ошибке или по истечении минуты появится подсказка. После неё можно ответить ещё раз.":"Три верных ответа приносят весь приз. Если ошибиться, выйти или не успеть ответить, спишется половина приза."),
+        el("p","qc-muted",practice?"Если вы ошибётесь или не успеете ответить, попробуйте ещё раз. Ваши интегралы останутся на счёте.":"Если вы ошибётесь, выйдете из задания или не успеете ответить, попытка завершится без награды. Ваши интегралы останутся на счёте."),
         el("small","qc-muted","Уровень "+it.level+" · новая попытка через "+it.minutes+" мин после завершения."),stakePanel(stake(it),practice));
       sc.append(prep);
       const go=action("Начать задание",()=>{if(start(it.id))selected=null;});
@@ -6932,6 +7000,33 @@ window.DuoWheel=(()=>{
     // The animation and its receipt must survive an unavailable audio device.
     try{window.DuoAudio?.play(key);}catch(_){}
   }
+  // The wheel is off-centre in landscape. Keep the rays outside the scroll
+  // container so the edges of the sheet do not crop them or add scrollbars.
+  function mountRays(holder){
+    const layer=holder.closest('#dialog-layer'),scroller=holder.closest('#sheet-content');
+    if(!layer || !window.ClickFX)return;
+    const rays=document.createElement('div');
+    rays.className='fx-rays dw-rays';rays.setAttribute('aria-hidden','true');layer.append(rays);
+    function place(){
+      const bounds=layer.getBoundingClientRect(),wheel=holder.getBoundingClientRect();
+      ClickFX.positionRays(rays,wheel.left-bounds.left+wheel.width/2,
+        wheel.top-bounds.top+wheel.height/2,bounds.width,bounds.height);
+    }
+    let observer,frame;
+    if(window.ResizeObserver){
+      observer=new ResizeObserver(place);
+      for(const el of [layer,scroller,holder.parentElement,holder])if(el)observer.observe(el);
+    }else{
+      frame=requestAnimationFrame(place);
+      window.addEventListener('resize',place);
+    }
+    scroller?.addEventListener('scroll',place,{passive:true});
+    return ()=>{
+      if(observer)observer.disconnect();
+      else{cancelAnimationFrame(frame);window.removeEventListener('resize',place);}
+      scroller?.removeEventListener('scroll',place);rays.remove();
+    };
+  }
   function mount(host,offer,snapshot,label){
     const table=geometry(offer.prizes),start=360*Math.random(),images=new Map();
     const {holder,dial,pawl}=instrument(host,table,start,images);
@@ -6947,6 +7042,7 @@ window.DuoWheel=(()=>{
       releaseCanvases(holder);holder.replaceWith(choices);
       return {spin:(_prize,done)=>done(),dispose(){}};
     }
+    const removeRays=mountRays(holder);
     dial.canvas.style.transform='rotate('+start+'deg)';
     pawl.style.transform='rotate('+rest(start,table.pegs)+'deg)';
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -6964,7 +7060,7 @@ window.DuoWheel=(()=>{
       image.src=duoArt('art/resource-'+String(index).padStart(2,'0')+'.webp');
     }
     return {dispose(){
-      cancelSpin?.();preparation?.dispose();
+      removeRays?.();cancelSpin?.();preparation?.dispose();
       for(const image of loading)image.onload=null;
       images.clear();
     },async spin(prize,onDone){
@@ -7951,7 +8047,7 @@ window.Extras = (() => {
     if(!statsFields)return;
     const totals=LiveCounters.totals(now);
     writeStat(0,totals.lifetime);
-    writeStat(1,format(totals.balance));
+    writeStat(1,IntegralNumbers.balance(totals.balance));
     writeStat(2,format(totals.runEarned));
   }
   function stats(s){
@@ -8059,7 +8155,10 @@ window.Extras = (() => {
         stats(Economy.snapshot());
       }else{
         if(!settingsView.firstChild)buildSettings(settingsView);
-        for(const toggle of settingsView.querySelectorAll('[data-preference]'))toggle.checked=DuoAudio.enabled(toggle.dataset.preference);
+        for(const toggle of settingsView.querySelectorAll('[data-preference]')){
+          const key=toggle.dataset.preference;
+          toggle.checked=key==='motion'?Appearance.motionEnabled:DuoAudio.enabled(key);
+        }
       }
       updateProfileAvatars();updateProfileAccount();
       window.dispatchEvent(new Event('duocounterview'));
@@ -8130,11 +8229,14 @@ window.Extras = (() => {
       });
       updateProfileAvatars();
     };
-    [['music','Музыка'],['sound','Звуковые эффекты']].forEach(([key,name])=>{
+    [['music','Музыка'],['sound','Звуковые эффекты'],['motion','Анимация оформления']].forEach(([key,name])=>{
       const label=document.createElement('label');label.textContent=name;
       const input=document.createElement('input');
       input.type='checkbox';input.dataset.preference=key;input.setAttribute('role','switch');
-      input.onchange=()=>DuoAudio.setEnabled(key,input.checked);
+      input.onchange=()=>{
+        if(key==='motion')Appearance.setMotion(input.checked);
+        else DuoAudio.setEnabled(key,input.checked);
+      };
       const track=document.createElement('span');track.className='ex-switch-track';track.setAttribute('aria-hidden','true');
       label.append(input,track);inner.querySelector('.ex-switches').append(label);
     });
@@ -8607,12 +8709,9 @@ window.HonorNotices=(()=>{
     const tenth=Math.round(value*10);
     if(tenth===lastPrinted)return;
     lastPrinted=tenth;
-    const digits=IntegralNumbers.exact(value);
+    const digits=IntegralNumbers.balance(value);
     const comma=digits.indexOf(',');
     const length=comma<0?digits.length:comma;
-    // Reserve the decimal column while earning and for large balances. The
-    // first manual taps on a new save can still sit exactly in the centre.
-    scoreDigits.toggleAttribute('data-whole',comma<0&&(length>3||LiveCounters.earning()));
     label(scoreDigits,digits);
     if(length!==integerLength){integerLength=length;fitBalance();}
   }
