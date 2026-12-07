@@ -1906,6 +1906,7 @@ window.DuoWorldMap = (() => {
           const d=districts[g.index],[x,y,width,height]=d.glow,[hx,hy,hw,hh]=d.rect;
           const light=districtHalo(atlasFor(stage),d.id);
           light.image.alt="";
+          light.image.dataset.district=d.id;
           Object.assign(light.image.style,{left:x+"px",top:y+"px",width:width+"px",height:height+"px"});
           lights.push(light);
           const button=document.createElement("button");button.className="wm-target";button.dataset.index=g.index;
