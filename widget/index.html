@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru" class="duo-static-art duo-warm">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#091824">
+<title>Кликер интегралов</title>
+<base href="../game/">
+<link rel="stylesheet" href="game.css?v=eab4f6f0d2ca">
+<link rel="preload" as="image" href="art/map/terrain-hd.webp" fetchpriority="low">
+<link rel="stylesheet" href="../widget/widget.css">
+<script src="cloud-party.js?v=8d2b8634af9b"></script>
+<script>
+(() => {
+  // Keep the existing game's session fallback when third-party storage is read-only.
+  function ensureStorage() {
+    const saveKey = "integrals.duomax.progress.v1";
+    let original;
+    try {
+      original = window.localStorage;
+      const probe = saveKey + ".write-probe";
+      original.setItem(probe, "1");
+      const readable = original.getItem(probe) === "1";
+      original.removeItem(probe);
+      if (!readable) throw new Error("Storage unavailable");
+      return;
+    } catch (_) {}
+    // Browsers can expose a read-only localStorage. Keep its existing values
+    // readable, and allow transactional purchases in this tab without wiping it.
+    const tempKey = saveKey + ".tab-fallback";
+    let tab, values = new Map();
+    try {
+      tab = window.sessionStorage;
+      const saved = JSON.parse(tab.getItem(tempKey));
+      if (Array.isArray(saved)) values = new Map(saved);
+    } catch (_) {}
+    function persist() {
+      try { tab?.setItem(tempKey, JSON.stringify([...values])); } catch (_) {}
+    }
+    const fallback = {
+      duoReadOnlyFallback: true,
+      getItem(key) {
+        if (values.has(key)) return values.get(key);
+        try { return original?.getItem(key) ?? null; } catch (_) { return null; }
+      },
+      setItem(key, value) { values.set(String(key), String(value)); persist(); },
+      removeItem(key) { values.set(String(key), null); persist(); }
+    };
+    try { Object.defineProperty(window, "localStorage", {value: fallback, configurable: true}); }
+    catch (_) {}
+  }
+  ensureStorage();
+
+  // Open the game immediately. The launcher also handles resume after an explicit exit.
+  window.DuoStartup = {isComplete: () => true};
+  document.addEventListener('contextmenu', event => event.preventDefault());
+})();
+</script>
+<script defer src="assets-map.js?v=c8b8303bc17d"></script>
+<script defer src="audio.js?v=7a19559fb1bd"></script>
+<script defer src="../widget/winter.js"></script>
+<script defer src="launch.js?v=3ae0c7d3687e"></script>
+</head>
+<body class="duo-launching">
+<img id="catalog-portraits" src="art/resource-catalog.webp" fetchpriority="high" decoding="async" alt="" hidden>
+<div id="station" inert aria-hidden="true">
+<header class="masthead">
+  <div class="brand" aria-label="Integrals Clicker"><span class="brand-glyph" aria-hidden="true">∫</span><span class="brand-title">Integrals<small>C L I C K E R</small></span></div>
+  <div class="head-actions">
+    <button id="leaderboard" type="button" data-sheet="leaderboard" class="icon-button" aria-label="Общий рейтинг" title="Общий рейтинг" aria-haspopup="dialog" aria-controls="dialog-layer" aria-expanded="false"><i data-icon="leaderboard" aria-hidden="true"></i></button>
+    <button id="honors-btn" data-sheet="honors" class="icon-button" aria-label="Достижения" aria-haspopup="dialog" aria-controls="dialog-layer" aria-expanded="false"><i data-icon="medal" aria-hidden="true"></i></button>
+    <button id="profile" data-sheet="profile" class="icon-button" aria-label="Профиль и статистика" aria-haspopup="dialog" aria-controls="dialog-layer" aria-expanded="false"><span class="avatar-disc" aria-hidden="true"></span></button>
+    <button id="winter" type="button" class="icon-button" aria-label="Снегопад" aria-pressed="true" title="Снегопад">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5"/>
+        <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5" transform="rotate(60 12 12)"/>
+        <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5" transform="rotate(120 12 12)"/>
+      </svg>
+    </button>
+    <button id="exit-game" type="button" class="icon-button" aria-label="Выйти из игры" title="Выйти из игры" aria-haspopup="dialog" aria-controls="exit-dialog"><i data-icon="exit" aria-hidden="true"></i></button>
+  </div>
+</header>
+<div class="wood-trim" aria-hidden="true"></div>
+<div class="tab-viewport">
+<main id="home" class="home">
+  <div class="snowfield" aria-hidden="true"></div>
+  <div class="meter"><h1>Интегралы</h1><div class="score" id="balance" aria-label="Интегралов">0,0</div>
+    <div class="income"><span>За нажатие <b id="tap-value">1</b> ∫</span><span>Автодоход <b id="rate">0</b> ∫/с</span></div>
+  </div>
+  <div id="apparatus" class="apparatus"><div class="dial">
+    <button class="integral" id="integral-button" aria-label="Интеграл">
+      <span class="integral-face" aria-hidden="true"><img draggable="false" alt="" src="art/formula.svg"><span class="integral-flash"></span></span>
+      <span class="integral-wave" aria-hidden="true"></span>
+    </button>
+  </div></div>
+  <div class="home-actions">
+    <button id="daily" class="daily" data-sheet="daily" hidden><i data-icon="gift"></i> <span>Подарок дня · крутить колесо</span></button>
+    <button id="home-challenges" class="event-shortcut">
+      <i class="event-icon" data-icon="bolt"></i>
+      <span class="event-text"><strong id="event-title">Мир ждёт открытий</strong><small id="event-subtitle">Помощники открывают районы и задания</small></span>
+      <i class="event-chevron" data-icon="chevron"></i>
+    </button>
+  </div>
+</main>
+<main id="section-page" hidden>
+  <div class="route-content" data-catalog="resources" inert aria-hidden="true"></div>
+  <div class="route-content" data-catalog="research" inert aria-hidden="true"></div>
+  <div class="route-content" id="gallery-route" inert aria-hidden="true"></div>
+  <div class="route-content" id="other-route" inert aria-hidden="true"></div>
+</main></div>
+<nav id="tabs" aria-label="Разделы">
+<button data-route="research"><span class="tab-symbol"><i data-icon="atom"></i><b class="tab-badge" hidden></b></span><span>Улучшения</span></button>
+<button data-route="resources"><span class="tab-symbol"><i data-icon="cube"></i><b class="tab-badge" hidden></b></span><span>Ресурсы</span></button>
+<button data-route="home" aria-current="page"><i class="nav-integral" aria-hidden="true">∫</i><span>Интеграл</span></button>
+<button data-route="world"><span class="tab-symbol"><i data-icon="globe"></i><b class="tab-badge" hidden></b></span><span>Мир</span></button>
+<button data-route="appearance"><i data-icon="palette"></i><span>Оформления</span></button>
+</nav>
+<div id="dialog-layer" hidden><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="sheet-head"><h2 id="sheet-title"></h2>
+    <button id="close-sheet" class="icon-button nav-control" type="button" aria-label="Закрыть"><svg class="sheet-close-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
+  </div><div id="sheet-content"></div>
+</section></div>
+</div><section id="launch-screen" role="img" aria-label="Integrals Clicker. Автор игры — blumbutta.">
+<svg class="ls-engraving" aria-hidden="true"><g><circle/><circle/><circle/><circle/><path/></g></svg>
+<div class="ls-content" aria-hidden="true"><div class="ls-brand">
+<div class="ls-seal"><svg viewBox="0 0 228 228" aria-hidden="true"><circle cx="114" cy="114" r="113.5" stroke-opacity=".55"/><circle cx="114" cy="114" r="105.5" stroke-opacity=".19"/><path opacity="0.65" d="M213.180 114.000 L207.480 114.000"/><path opacity="0.25" d="M211.673 131.222 L209.428 130.827"/><path opacity="0.25" d="M207.199 147.922 L205.056 147.142"/><path opacity="0.65" d="M199.892 163.590 L194.956 160.740"/><path opacity="0.25" d="M189.976 177.752 L188.230 176.286"/><path opacity="0.25" d="M177.752 189.976 L176.286 188.230"/><path opacity="0.65" d="M163.590 199.892 L160.740 194.956"/><path opacity="0.25" d="M147.922 207.199 L147.142 205.056"/><path opacity="0.25" d="M131.222 211.673 L130.827 209.428"/><path opacity="0.65" d="M114.000 213.180 L114.000 207.480"/><path opacity="0.25" d="M96.778 211.673 L97.173 209.428"/><path opacity="0.25" d="M80.078 207.199 L80.858 205.056"/><path opacity="0.65" d="M64.410 199.892 L67.260 194.956"/><path opacity="0.25" d="M50.248 189.976 L51.714 188.230"/><path opacity="0.25" d="M38.024 177.752 L39.770 176.286"/><path opacity="0.65" d="M28.108 163.590 L33.044 160.740"/><path opacity="0.25" d="M20.801 147.922 L22.944 147.142"/><path opacity="0.25" d="M16.327 131.222 L18.572 130.827"/><path opacity="0.65" d="M14.820 114.000 L20.520 114.000"/><path opacity="0.25" d="M16.327 96.778 L18.572 97.173"/><path opacity="0.25" d="M20.801 80.078 L22.944 80.858"/><path opacity="0.65" d="M28.108 64.410 L33.044 67.260"/><path opacity="0.25" d="M38.024 50.248 L39.770 51.714"/><path opacity="0.25" d="M50.248 38.024 L51.714 39.770"/><path opacity="0.65" d="M64.410 28.108 L67.260 33.044"/><path opacity="0.25" d="M80.078 20.801 L80.858 22.944"/><path opacity="0.25" d="M96.778 16.327 L97.173 18.572"/><path opacity="0.65" d="M114.000 14.820 L114.000 20.520"/><path opacity="0.25" d="M131.222 16.327 L130.827 18.572"/><path opacity="0.25" d="M147.922 20.801 L147.142 22.944"/><path opacity="0.65" d="M163.590 28.108 L160.740 33.044"/><path opacity="0.25" d="M177.752 38.024 L176.286 39.770"/><path opacity="0.25" d="M189.976 50.248 L188.230 51.714"/><path opacity="0.65" d="M199.892 64.410 L194.956 67.260"/><path opacity="0.25" d="M207.199 80.078 L205.056 80.858"/><path opacity="0.25" d="M211.673 96.778 L209.428 97.173"/><path class="ls-stars" d="M189.774 185.774l2.8 4 -2.8 4 -2.8 -4z M38.226 34.226l2.8 4 -2.8 4 -2.8 -4z"/></svg></div>
+<div class="ls-title">Integrals</div><div class="ls-subtitle"><span>CLICKER</span></div>
+</div><div class="ls-credit"><div>blumbutta</div><small>СОЗДАТЕЛЬ ИГРЫ</small></div></div></section>
+<dialog id="exit-dialog" aria-labelledby="exit-heading" aria-describedby="exit-description">
+  <h2 id="exit-heading">Выйти из игры?</h2>
+  <p id="exit-description">При следующем запуске ты продолжишь эту партию.</p>
+  <p id="exit-error" role="alert" hidden>Не удалось сохранить игру. Попробуй ещё раз.</p>
+  <div class="exit-actions">
+    <button id="exit-stay" type="button" autofocus>Остаться</button>
+    <button id="exit-confirm" type="button">Выйти</button>
+  </div>
+</dialog>
+<template id="game-modules"><script defer src="game.js?v=df970cfbadd0"></script></template>
+</body>
+</html>

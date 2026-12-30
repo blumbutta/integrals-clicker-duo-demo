@@ -1,0 +1,690 @@
+/* A square board has one content column, including when a scrollbar takes a few pixels. */
+html:root {
+  font-size: clamp(11px, 3.2vmin, 14px);
+}
+/* The direct link should show a widget-sized board even in a full desktop tab. */
+@media (min-width: 520px), (min-aspect-ratio: 6/5), (max-aspect-ratio: 5/6) {
+  body {
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse at center, #1d435e, #071522 76%);
+  }
+  #station {
+    width: min(100vw, 100dvh, 500px);
+    height: min(100vw, 100dvh, 500px);
+    border-radius: 20px;
+    box-shadow: 0 0 0 1px #e8c27545, 0 20px 70px #0006;
+  }
+}
+#station .masthead {
+  align-items: center;
+  height: 36px;
+  padding: 0 7px 0 12px;
+}
+#station .masthead .brand { gap: .3rem; }
+#station .masthead .brand-title { font-size: 1.25rem; }
+#station .masthead .brand-title small { font-size: .56rem; letter-spacing: .1em; }
+#station .masthead .brand-glyph { font-size: 2rem; }
+#station .masthead .head-actions {
+  --head-symbol: 20px;
+  gap: 0;
+}
+#station .masthead .head-actions .icon-button {
+  width: clamp(34px, 10vw, 42px);
+  height: 36px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 7px;
+}
+#station .head-actions :is(.icon-button i, #winter svg) { width: 21px; height: 21px; }
+#station .head-actions .avatar-disc { --avatar-size: 21px; }
+#station .head-actions .icon-button:hover { background-color: #ffffff10; }
+#station .wood-trim { height: 3px; }
+
+#station #tabs {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr .95fr .8fr 1.2fr;
+  height: 40px;
+  gap: 1px;
+  padding: 2px 6px;
+  border: 0;
+  box-shadow: inset 0 1px #e8c27554;
+}
+#station #tabs button {
+  height: 36px;
+  gap: 2px;
+  padding: 0;
+  font-size: clamp(9px, 2.62vw, 11px);
+  line-height: 1.1;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 7px;
+}
+#station #tabs button::before { content: none; }
+#station #tabs button:hover { background: #ffffff0f; }
+#station #tabs button[aria-current] { background: #e8c2751e; color: #ffda8b; }
+#station #tabs [data-route=home] {
+  border: 1px solid #e8c275a6;
+  gap: 0;
+  border-radius: 11px;
+}
+#station #tabs i[data-icon] { width: 16px; height: 16px; }
+#station #tabs .nav-integral { height: 19px; font-size: 18px; }
+#station #tabs .tab-badge {
+  top: -3px;
+  left: 80%;
+  min-width: 12px;
+  min-height: 12px;
+  font-size: 9px;
+}
+
+#home {
+  padding: 7px 0 6px;
+  gap: 3px;
+}
+#home .meter {
+  gap: 1px;
+  padding: 0 8px;
+  text-shadow: 0 1px 5px #06192f;
+}
+#home h1 { font-size: .84rem; letter-spacing: .135em; }
+#home #balance { height: 2.4rem; font-size: 2.35rem; }
+#home .income {
+  color: #e1eef7;
+  font-size: max(11px, .95rem);
+  gap: 1px 1.1rem;
+}
+#home .income b { color: #ffda88; }
+#home .apparatus { container-type: size; }
+@supports (height: 1cqh) {
+  /* Use the actual space left after the score, task and optional daily reward. */
+  #home .dial { --diameter: min(76cqh, 45cqw, 230px); }
+}
+#home .home-actions { gap: 4px; padding: 0 9px; }
+#home .daily { min-height: 26px; padding: 3px 8px; }
+#home .event-shortcut {
+  min-height: 38px;
+  height: auto;
+  padding: 4px 9px;
+  gap: 8px;
+  border-radius: 9px;
+  background: #0c202ef5;
+}
+#home .event-shortcut .event-icon { width: 16px; height: 18px; }
+#home .event-text { gap: 1px; }
+#home .event-text strong { font-size: max(13px, 1.1rem); }
+#home .event-text small { font-size: max(10px, .86rem); }
+#station .fx-page-rain { opacity: .3; }
+#home .fx-rain { opacity: .46; }
+
+#winter { color: #a7bbc6; }
+#winter[aria-pressed=true] {
+  color: #b7eeff;
+  background: radial-gradient(circle, #4dbcf842, transparent 70%);
+}
+.snowfield {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 80%, #a9d8f6 0%, #436e9c 37%, #1c3e69 62%, #0c203c 100%);
+}
+.snowfield canvas { position: absolute; width: 100%; height: 100%; inset: 0; }
+#home .snowfield:not([hidden]) ~ .meter .income { text-shadow: 0 1px 4px #03182b, 0 0 3px #03182b; }
+.snowfield::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 52% 28% at 50% 11%, #0e2545d9, transparent);
+}
+#home .snowfield .flurry {
+  inset: -100% -7% 0;
+  width: 114%;
+  height: 200%;
+}
+.ap-motion:not(.themed-sheet) #home:not([inert]) .flurry {
+  animation: snowfall var(--fall) linear infinite, breeze var(--breeze) ease-in-out infinite alternate;
+}
+@keyframes snowfall { to { transform: translateY(50%); } }
+@keyframes breeze { from { translate: -4% 0; } to { translate: 4% 0; } }
+#home:has(.snowfield:not([hidden])) :is(.fx-rain,.fx-rays) { display: none; }
+#home:has(.snowfield:not([hidden])) .fx-scene { z-index: 1; }
+#home .integral-face { outline: 1px solid #fff9; }
+
+/* Shared sheets and ranking */
+#station #dialog-layer .sheet-head {
+  min-height: 40px;
+  padding-block: 4px;
+  gap: .5rem;
+}
+#station #sheet-title { font-size: 1.52rem; }
+#station #dialog-layer #close-sheet {
+  width: 31px;
+  height: 31px;
+  min-width: 31px;
+  min-height: 31px;
+}
+#station .sheet-close-symbol { width: 19px; height: 19px; }
+#station .lb-page, #station .lb-open .sheet-head { padding-inline: 9px; }
+#station .lb-page { gap: .9rem; padding-top: 0; }
+#station .lb-page h3 { font-size: 1.34rem; }
+#station .lb-page p { font-size: max(12px, 1rem); line-height: 1.34; }
+#station .lb-page .lb-privacy { font-size: max(11px, .94rem); padding-top: .63rem; }
+#station .lb-connect, #station .lb-personal, #station .lb-empty { gap: 8px; padding: 10px; }
+#station .lb-intro, #station .lb-instructions { gap: 5px; }
+#station .lb-button { min-height: 32px; font-size: 1.05rem; }
+#station .lb-table :is(th,td) { padding: .5rem .3rem; }
+#station .lb-table :is(.lb-name,.lb-short,.lb-score,.lb-rank) { font-size: 1rem; }
+#station .lb-table .avatar-disc { --avatar-size: 22px; }
+#station .lb-player { gap: 5px; }
+#station .lb-table .lb-progress { font-size: .87rem; }
+#station .lb-table .lb-col-player { width: 47%; }
+#station .lb-personal .lb-name { font-size: 1.18rem; }
+#station .lb-place-number { font-size: 1.8rem; }
+#station .lb-place h3 { font: 600 .92rem/1.2 var(--system); }
+
+/* Statistics and settings */
+#station .ex-profile-page { padding: 0 0 1rem; }
+#station .ex-profile-page h2 { font-size: 1.45rem; }
+#station .ex-profile-page .ex-segments { margin: 0 0 6px; }
+#station .ex-profile-page .ex-segments button { font-size: 1.1rem; min-height: 28px; }
+#station .ex-profile-page .ex-totals { margin: 6px 0; padding: 4px 10px; }
+#station .ex-profile-page .ex-totals .ex-stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 5px;
+  gap: 3px;
+}
+#station .ex-profile-page .ex-grid { gap: 6px; }
+#station .ex-profile-page .ex-stat { padding: 8px; }
+#station .ex-profile-page .ex-stat span { font-size: 1rem; }
+#station .ex-profile-page .ex-stat b { font-size: 1.32rem; margin-top: 2px; }
+#station .ex-profile-page .ex-card { padding: 8px 10px; margin: 6px 0; }
+#station .ex-profile-page :is(.ex-switches label,.ex-card>strong,summary) { font-size: 1.08rem; }
+#station .ex-profile-page .ex-switches label { min-height: 35px; }
+#station .ex-switch-track { --switch-height: 23px; }
+#station .ex-profile-page :is(p,.ex-button) { font-size: 1rem; }
+#station .ex-profile-page button { min-height: 30px; }
+#exit-dialog { padding: 14px; }
+#exit-dialog h2 { font-size: 1.45rem; }
+#exit-dialog p, #exit-dialog button { font-size: 1.08rem; }
+#exit-dialog button { min-height: 33px; }
+
+/* Keep the balance and quantity controls outside the scrolling catalogue. */
+#station .pg-catalog-head {
+  gap: .15rem .6rem;
+  padding: .3rem .85rem;
+}
+#station .pg-catalog-head h2 { font-size: 1.36rem; }
+#station .pg-catalog-head .pg-balance { font-size: 1.2rem; }
+#station .pg-pane:is(.pg-resources, .pg-research) .pg-list {
+  padding: .4rem .6rem;
+  overscroll-behavior: contain;
+}
+#station .pg-resources .pg-quantity {
+  flex: none;
+  gap: .5rem;
+  padding: .2rem .75rem;
+}
+#station .pg-quantity > strong { font-size: 1.1rem; }
+#station .pg-quantity > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 56%;
+  padding: 2px;
+}
+#station .pg-quantity button {
+  min-width: 0;
+  min-height: max(26px, 2.2rem);
+  padding: 0;
+  font-size: 1rem;
+}
+
+/* The portrait and information button span all three lines of a resource. */
+#station .pg-resources .pg-resource:not(.pg-blackhole) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.5rem;
+  grid-template-areas: "name info" "body info";
+  align-items: center;
+  gap: .08rem .5rem;
+  padding: .24rem .45rem .24rem 4.35rem;
+  margin-bottom: .3rem;
+}
+#station .pg-resources .pg-resource-heading { display: contents; }
+#station .pg-resources .pg-resource-body {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: body;
+  gap: .08rem .5rem;
+  padding: 0;
+  min-width: 0;
+}
+#station .pg-resources .pg-art-box {
+  position: absolute;
+  left: .6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3.25rem;
+}
+#station .pg-resource-heading strong { grid-area: name; font-size: 1.16rem; }
+#station .pg-resources .pg-info {
+  grid-area: info;
+  width: 100%;
+  height: 2.5rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.62rem !important;
+}
+#station .pg-resources .pg-unknown { font-size: 2.35rem; }
+#station .pg-resources .pg-resource-copy { flex-basis: 100%; }
+#station .pg-resources .pg-resource-copy small {
+  font-size: max(11px, .94rem);
+  line-height: 1.18;
+}
+#station .pg-resources .pg-resource-facts {
+  justify-content: flex-start;
+  gap: .1rem .5rem;
+  font: 600 1rem/1.15 var(--system);
+}
+#station .pg-resources .pg-resource-price {
+  margin-left: auto;
+  text-align: right;
+  font-size: 1.05rem;
+  line-height: 1.15;
+}
+#station .pg-mystery-resource .pg-resource-price {
+  margin-left: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Resource details fit label/value pairs in a single row. */
+#station .pg-resources .pg-overlay[data-kind=resource] { padding: 0; }
+#station .pg-resources .pg-dialog {
+  padding: .4rem 1rem 1rem;
+  font: 400 1.05rem/1.35 var(--system);
+}
+#station .pg-resources .pg-dialog-header h3 { font-size: 1.36rem; }
+#station .pg-resources .pg-intro { margin: .25rem 0; }
+#station .pg-resources .pg-detail-portrait {
+  width: 3.4rem;
+  height: auto;
+  min-width: 0;
+}
+#station .pg-resources .pg-detail-facts {
+  margin: .35rem 0;
+  padding: .15rem .65rem;
+  gap: 0;
+}
+#station .pg-resources .pg-detail-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .65rem;
+  padding: .3rem 0;
+}
+#station .pg-detail-facts small { font: 400 1rem/1.25 var(--system); }
+#station .pg-detail-facts strong { margin: 0; font-size: 1.05rem; text-align: right; }
+#station .pg-resources .pg-dialog h4 { margin-top: .65rem; font-size: 1.15rem; }
+#station .pg-resources .pg-dialog button.pg-cta { min-height: 2.75rem; font-size: 1.1rem; }
+
+/* Research groups, available upgrades and the selected upgrade. */
+#station .pg-research .pg-group { margin-bottom: .4rem; }
+#station .pg-research .pg-group-header,
+#station .pg-research .pg-group-header button { min-height: 2.5rem; }
+#station .pg-research .pg-group[data-group=ready] .pg-group-header,
+#station .pg-research .pg-group-header button { padding: .35rem .65rem; }
+#station .pg-research .pg-group-header strong { font-size: 1.2rem; }
+#station .pg-research .pg-group-header .pg-count { font-size: 1rem; }
+#station .pg-research .pg-note { font-size: 1rem; padding: 0 .65rem .6rem; }
+#station .pg-research .pg-tiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .35rem;
+  padding: .4rem;
+}
+#station .pg-research .pg-available { gap: .4rem; padding-top: .4rem; }
+#station .pg-research .pg-study-card {
+  gap: .7rem;
+  padding: .45rem .6rem;
+  min-height: 0;
+}
+#station .pg-study-card > .pg-tile { width: 3.9rem; }
+#station .pg-research .pg-study-copy { gap: .15rem; }
+#station .pg-study-copy strong { font-size: 1.16rem; }
+#station .pg-study-copy small { font-size: max(11px, .94rem); }
+#station .pg-study-copy em { font-size: 1.05rem; }
+#station .pg-research .pg-overlay[data-kind=research] { max-height: 68%; }
+#station .pg-study-panel { padding: .35rem .7rem .45rem; }
+#station .pg-study-panel-heading > .pg-tile { width: 2.8rem; }
+#station .pg-study-panel-heading h3 { font-size: 1.2rem; }
+#station .pg-study-panel p { margin-top: .3rem; font-size: 1rem; }
+#station .pg-research .pg-study-action {
+  margin-top: .4rem;
+  font-size: 1.05rem;
+  padding: .5rem .65rem;
+}
+#station #section-page [data-catalog] .pg-close {
+  width: 2.5rem;
+  height: 2.5rem;
+  min-width: 0;
+  min-height: 0;
+}
+#station [data-catalog] .sheet-close-symbol { width: 1.5rem; height: 1.5rem; }
+
+/* Keep the active design next to the two collection tabs. */
+#gallery-route > .ap-collection {
+  position: relative;
+  padding: 5px 8px 0;
+  gap: 4px;
+}
+.ap-tabs {
+  margin-right: 38%;
+  padding: 2px;
+}
+.ap-tab {
+  flex: 1 1 auto;
+  flex-direction: row;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 3px;
+  font: 700 1.05rem/1.1 var(--serif);
+}
+.ap-tab small {
+  font: 500 .9rem/1 var(--system);
+}
+.ap-current {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 35%;
+  min-height: 30px;
+  padding: 0;
+  font: 600 1rem/1.15 var(--system);
+}
+.ap-current .ap-symbol {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.ap-chapters {
+  gap: 4px;
+  padding: 0;
+}
+.ap-era {
+  min-width: 3.5rem;
+  min-height: 2.8rem;
+  padding: 2px .4rem;
+  gap: 1px;
+}
+.ap-era strong {
+  font-size: 1.03rem;
+}
+.ap-era small {
+  font: 500 max(10px, .85rem)/1.1 var(--system);
+}
+.ap-browser,
+.ap-library {
+  gap: 4px;
+}
+.ap-filter {
+  display: block;
+}
+.ap-status-filters {
+  display: grid;
+  grid-template-columns: .72fr 1.2fr 1.2fr 1fr;
+}
+.ap-filter-choice {
+  min-height: 25px;
+  padding: 0;
+  font: 600 1rem/1.12 var(--system);
+}
+
+/* The gallery measures its own columns, row pitch and thumbnail range.
+   Give it a three-column viewport (475px+) while keeping the labels legible. */
+.ap-grid {
+  zoom: .6;
+  font-size: max(19px, 1.6rem);
+  --ap-tile-gap: 9px;
+  scrollbar-width: thin;
+}
+.ap-card {
+  border-radius: 10px;
+}
+.ap-card strong {
+  font: 600 1em/1.17 var(--system);
+  margin: 5px 7px 0;
+}
+.ap-badge {
+  top: 6px;
+  right: 6px;
+  height: 28px;
+  min-width: 28px;
+  font-size: 16px;
+}
+.ap-badge .ap-symbol {
+  width: 19px;
+  height: 19px;
+}
+.ap-empty {
+  margin: 0;
+  font-size: 1em;
+}
+
+.ap-detail {
+  grid-template-areas: "sample copy copy" "sample use close";
+  grid-template-columns: 24% minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 4px 7px;
+  height: 27vh;
+  max-height: 63%;
+  margin: 0 0 4px;
+  padding: 5px;
+  border-top-width: 1px;
+}
+.ap-detail:has(.ap-use[data-state="lock"]) {
+  height: 32vh;
+}
+.ap-preview {
+  height: auto;
+  aspect-ratio: 1;
+}
+.ap-detail-copy {
+  align-self: stretch;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ap-collection .ap-detail h3 {
+  font-size: 1.15rem;
+}
+.ap-collection .ap-detail :is(.ap-description, .ap-condition) {
+  font: 400 max(11px, .95rem)/1.22 var(--system);
+}
+.ap-use {
+  width: 100%;
+  min-height: 27px;
+  padding: 2px;
+  font-size: 1rem;
+}
+#station #gallery-route .ap-detail-close {
+  --nav-icon-size: 27px;
+  min-width: 27px;
+  min-height: 27px;
+  padding: 0;
+  align-self: center;
+}
+.ap-detail-close .sheet-close-symbol {
+  width: 16px;
+  height: 16px;
+}
+
+/* Keep the portrait atlas at full height, with its native district list alongside. */
+#station .pg-world {
+  --nav-icon-size: max(30px, 2.55rem);
+}
+#station .pg-world:not([data-detail]) {
+  display: grid;
+  grid-template:
+    "map title title" auto
+    "map count count" auto
+    "map places places" minmax(0, 1fr)
+    "map residents reset" auto / 62% minmax(0, 1fr) calc(var(--nav-icon-size) + .65rem);
+}
+.pg-world:not([data-detail]) :is(.pg-head, .pg-list, .pg-city-footer) {
+  display: contents;
+}
+.pg-world:not([data-detail]) .pg-map-view {
+  grid-area: map;
+  position: relative;
+  inset: auto;
+  height: auto;
+  /* Undo the map camera's eight pixel inset above and below the atlas. */
+  margin-block: -8px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+#station .pg-world .pg-head h2 {
+  grid-area: title;
+  margin-top: .65rem;
+  text-align: center;
+  font-size: 1.26rem;
+  line-height: 1.18;
+}
+#station .pg-world .pg-city-footer > strong {
+  grid-area: count;
+  margin-block: .3rem .55rem;
+  text-align: center;
+  font: 500 1rem/1.3 var(--system);
+  color: var(--p-muted);
+}
+#station .pg-world .pg-places {
+  grid-area: places;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--p-border);
+}
+#station .pg-world .pg-places-head { display: none; }
+.pg-world .pg-place-scroll { padding: .6rem; }
+.pg-world .pg-place-list {
+  height: auto;
+  grid-template: none / minmax(0, 1fr);
+  gap: .45rem;
+}
+.pg-world .pg-place {
+  min-height: 2.75rem;
+  padding: .5rem;
+}
+.pg-world .pg-place strong {
+  font-size: 1rem;
+  hyphens: auto;
+}
+.pg-world .pg-places[data-stage="1"] .pg-place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pg-world .pg-places:is([data-stage="1"], [data-stage="2"]) .pg-place-image {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+.pg-world .pg-places[data-stage="2"] .pg-place {
+  position: relative;
+  isolation: isolate;
+  align-items: flex-end;
+  height: 21vmin;
+  overflow: hidden;
+}
+.pg-world .pg-places[data-stage="2"] .pg-place-image {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  z-index: -1;
+  box-shadow: inset 0 -3.4rem 1.65rem -1.2rem #051018;
+}
+#station #other-route .pg-world .pg-place-start button {
+  min-width: 0;
+  min-height: var(--nav-icon-size);
+  width: 100%;
+  padding: .35rem;
+  font-size: 1rem;
+}
+#station .pg-world .pg-head .pg-citizens {
+  grid-area: residents;
+  justify-content: center;
+  margin: .35rem .45rem .65rem .6rem;
+  gap: .28rem;
+  padding: 0;
+  min-height: var(--nav-icon-size);
+  border-radius: .55rem;
+  font-size: 1rem;
+}
+.pg-world .pg-citizens svg { width: 1.2rem; height: 1.2rem; }
+#station .pg-world .pg-map-overview {
+  grid-area: reset;
+  margin-top: .35rem;
+}
+#station #other-route .pg-world :is(.pg-map-overview, .pg-close) {
+  width: var(--nav-icon-size);
+  height: var(--nav-icon-size);
+  min-width: 0;
+  min-height: 0;
+}
+#station .pg-world :is(.pg-map-symbol, .sheet-close-symbol) {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+/* Use the map camera's native side-by-side mode for district quests. */
+#station .pg-world[data-detail] .pg-places { display: none; }
+#station .pg-world[data-detail=district] { --district-rail: 46%; }
+#station .pg-world[data-detail=district] .pg-map-view {
+  width: auto;
+  right: var(--district-rail);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+#station .pg-world[data-detail=district] .pg-head {
+  right: var(--district-rail);
+  padding: 0 .4rem 1.5rem;
+}
+#station .pg-world .pg-overlay[data-kind=district] {
+  top: 0;
+  left: auto;
+  width: var(--district-rail);
+  height: 100%;
+  max-height: none;
+}
+#station .pg-world .pg-overlay[data-kind=district] .pg-dialog {
+  height: 100%;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  padding: .5rem;
+}
+#station .pg-world .pg-dialog-header h3 { font-size: 1.22rem; }
+#station .pg-world .pg-challenge {
+  margin: .3rem 0 0;
+  padding: .5rem;
+  min-height: 3rem;
+}
+#station .pg-world .pg-challenge span { display: block; }
+#station .pg-world .pg-challenge img { display: none; }
+#station .pg-world .pg-challenge strong { font-size: 1.1rem; }
+#station .pg-world .pg-challenge :is(small, .pg-challenge-status) {
+  font-size: max(11px, .94rem);
+  margin-top: .4rem;
+}
+.pg-world .rs-heading { padding-top: .35rem; }
+.pg-world .rs-heading h3 { font-size: 1.4rem; }
+.pg-world .rs-tab-wrap { padding-block: .35rem .5rem; }
+#station .rs-tabs button { min-height: 2.25rem; padding-block: .25rem; }
+.pg-world .rs-summary { padding-bottom: .35rem; margin-bottom: .5rem; }
+.pg-world .rs-strip { padding: .6rem; gap: .35rem; }
+.pg-world .rs-empty { padding-block: .65rem; }
