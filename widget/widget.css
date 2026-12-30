@@ -30,13 +30,17 @@ html:root {
   gap: 0;
 }
 #station .masthead .head-actions .icon-button {
-  width: clamp(34px, 10vw, 42px);
+  width: clamp(29px, 10.5vmin, 42px);
   height: 36px;
   min-width: 0;
   min-height: 0;
   border-radius: 7px;
 }
-#station .head-actions :is(.icon-button i, #winter svg) { width: 21px; height: 21px; }
+#station .head-actions :is(.icon-button i, .icon-button > svg) { width: 21px; height: 21px; }
+#music-toggle[aria-pressed=true] { color: var(--gold); }
+#music-toggle[aria-pressed=false] { color: #a7bbc6; }
+#music-toggle[aria-pressed=true] .music-off,
+#music-toggle[aria-pressed=false] .music-on { display: none; }
 #station .head-actions .avatar-disc { --avatar-size: 21px; }
 #station .head-actions .icon-button:hover { background-color: #ffffff10; }
 #station .wood-trim { height: 3px; }

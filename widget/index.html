@@ -8,7 +8,7 @@
 <base href="../game/">
 <link rel="stylesheet" href="game.css?v=eab4f6f0d2ca">
 <link rel="preload" as="image" href="art/map/terrain-hd.webp" fetchpriority="low">
-<link rel="stylesheet" href="../widget/widget.css?v=17208f799947">
+<link rel="stylesheet" href="../widget/widget.css?v=c7d9c94671b3">
 <script src="cloud-party.js?v=8d2b8634af9b"></script>
 <script>
 (() => {
@@ -54,6 +54,26 @@
   // Open the game immediately. The launcher also handles resume after an explicit exit.
   window.DuoStartup = {isComplete: () => true};
   document.addEventListener('contextmenu', event => event.preventDefault());
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const audio = window.DuoAudio;
+    const button = document.getElementById('music-toggle');
+    if (!audio) return;
+    function syncMusic() {
+      const on = audio.enabled('music');
+      button.setAttribute('aria-pressed', String(on));
+      button.title = on ? 'Выключить музыку' : 'Включить музыку';
+    }
+    button.addEventListener('click', () => {
+      audio.setEnabled('music', !audio.enabled('music'));
+      syncMusic();
+    });
+    document.addEventListener('change', event => {
+      if (event.target.matches('[data-preference="music"]')) syncMusic();
+    });
+    syncMusic();
+    button.hidden = false;
+  });
 })();
 </script>
 <script defer src="assets-map.js?v=c8b8303bc17d"></script>
@@ -75,6 +95,16 @@
         <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5"/>
         <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5" transform="rotate(60 12 12)"/>
         <path d="M12 1.5v21M9 4l3 2.5L15 4M9 20l3-2.5 3 2.5" transform="rotate(120 12 12)"/>
+      </svg>
+    </button>
+    <button id="music-toggle" type="button" class="icon-button" aria-label="Фоновая музыка" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="music-on" d="M8 18V6l12-3v12M8 10l12-3"/>
+        <path class="music-off" d="M8 18v-6m3-6.75L20 3v10M14 8.5 20 7M3 3l18 18"/>
+        <g fill="currentColor" stroke="none">
+          <ellipse cx="5.6" cy="18.2" rx="3.4" ry="2.9"/>
+          <ellipse class="music-on" cx="17.6" cy="15.2" rx="3.4" ry="2.9"/>
+        </g>
       </svg>
     </button>
     <button id="exit-game" type="button" class="icon-button" aria-label="Выйти из игры" title="Выйти из игры" aria-haspopup="dialog" aria-controls="exit-dialog"><i data-icon="exit" aria-hidden="true"></i></button>
