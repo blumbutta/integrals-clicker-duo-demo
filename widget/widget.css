@@ -167,6 +167,60 @@ html:root {
   min-height: 31px;
 }
 #station .sheet-close-symbol { width: 19px; height: 19px; }
+
+/* Daily gift. The board may be much smaller than the browser window. */
+#station #dialog-layer.dw-open .sheet {
+  position: relative;
+  --gift-head: clamp(42px, 11vmin, 50px);
+}
+#station #dialog-layer.dw-open .sheet-head {
+  min-height: var(--gift-head);
+  align-items: center;
+}
+#station .dw-open .dw-date {
+  position: absolute;
+  inset: 0 calc(1.25rem + 42px) auto auto;
+  line-height: var(--gift-head);
+  font-size: max(12px, 1rem);
+}
+#station .dw-open #sheet-content { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+#station .dw-open .ex-wrap.ex-wheel {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  gap: .75rem;
+}
+#station .dw-open .ex-wheel .dw-stage {
+  flex: 1 1 auto;
+  align-self: stretch;
+  padding: 0;
+}
+/* Leave the text-only prize list scrollable if the canvas is unavailable. */
+#station .dw-open .dw-stage:has(.dw-instrument) {
+  container-type: size;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#station .dw-open .ex-wheel .dw-instrument { width: min(100cqw, 100cqh); }
+#station .dw-open .ex-wheel .dw-controls {
+  width: min(100%, 23rem);
+  margin: 0 auto;
+}
+#station .dw-open .ex-wheel .ex-button {
+  min-height: clamp(34px, 9.5vmin, 41px);
+  padding: 6px 12px;
+  font-size: max(14px, 1.15rem);
+}
+#station .dw-receipt {
+  width: min(100%, 25rem);
+  gap: .65rem;
+  padding: 1rem;
+  text-align: center;
+}
+#station .dw-receipt .dw-prize { width: min(28vmin, 9rem); }
+#station .dw-receipt strong { font-size: 1.5rem; }
+
 #station .lb-page, #station .lb-open .sheet-head { padding-inline: 9px; }
 #station .lb-page { gap: .9rem; padding-top: 0; }
 #station .lb-page h3 { font-size: 1.34rem; }
